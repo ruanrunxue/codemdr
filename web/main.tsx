@@ -8,10 +8,12 @@ import type {Repository} from '../packages/workspace/index.ts'
 import './style.css'
 
 function App(){
+  const [repos,setRepos]=useState<Repository[]>([])
+  useEffect(()=>{api<Repository[]>('repos').then(setRepos).catch(e=>setError(String(e)))},[])
   const [root,setRoot]=useState(''),[repo,setRepo]=useState<Repository|null>(null),[error,setError]=useState(''),[location,setLocation]=useState<Location|null>(null)
   useEffect(()=>{api<{root:string}>('config').then(v=>setRoot(v.root)).catch(e=>setError(String(e)))},[])
-  function select(r:Repository|null){setRepo(r);setLocation(null)}
-  return <SidebarProvider><Sidebar><SidebarContent><SidebarGroup><SidebarGroupLabel>工作区</SidebarGroupLabel><SidebarMenu><SidebarMenuItem><SidebarMenuButton onClick={()=>select(null)}>＋ 导入代码仓</SidebarMenuButton></SidebarMenuItem></SidebarMenu></SidebarGroup></SidebarContent></Sidebar><SidebarInset><header className="brand"><SidebarTrigger/><b>codemdr</b><span>源码学习工作台</span></header>
+  function select(r:Repository|null){setRepo(r);setLocation(null);if(r)setRepos(all=>[r,...all.filter(v=>v.id!==r.id)])}
+  return <SidebarProvider><Sidebar><SidebarContent><SidebarGroup><SidebarGroupLabel>工作区</SidebarGroupLabel><SidebarMenu><SidebarMenuItem><SidebarMenuButton onClick={()=>select(null)}>＋ 导入代码仓</SidebarMenuButton></SidebarMenuItem>{repos.map(r=><SidebarMenuItem key={r.id}><SidebarMenuButton title={r.path} onClick={()=>select(r)}>{r.name} · {new URL(r.url).pathname.split('/').filter(Boolean).slice(0,-1).join('/') || new URL(r.url).host}</SidebarMenuButton></SidebarMenuItem>)}</SidebarMenu></SidebarGroup></SidebarContent></Sidebar><SidebarInset><header className="brand"><SidebarTrigger/><b>codemdr</b><span>源码学习工作台</span></header>
   <div className="p-5 md:p-12">{error&&<p role="alert">{error}</p>}{repo ? <><h1>{repo.name}</h1><Source key={repo.id} repo={repo} location={location} open={setLocation}/></> : root&&<ImportForm initialRoot={root} opened={select}/>}</div></SidebarInset></SidebarProvider>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

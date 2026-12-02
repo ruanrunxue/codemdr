@@ -1,5 +1,7 @@
 import Fastify from 'fastify'
 import staticFiles from '@fastify/static'
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,10 +20,21 @@ app.addHook('onRequest',async (request,reply)=>{
 app.setErrorHandler((error: Error,_req,reply)=>reply.code(400).send({message:error.message}))
 app.get('/api/config',async()=>({root:join(homedir(),'codemdr-workspace')}))
 app.get('/api/repos',async()=>records.all())
-app.post<{Body:ImportRequest}>('/api/preview',async req=>preview(req.body))
+function importPlan(input: ImportRequest) {
+  const plan=preview(input)
+  const identity=(url:string)=>url.replace(/\/?(?:\.git)?\/?$/, '')
+  const previous=records.all().find(r=>r.root===plan.root && identity(r.url)===identity(plan.url))
+  if(previous && existsSync(previous.path)) return {...plan,path:previous.path,previous}
+  const suffix=createHash('sha256').update(plan.url).digest('hex').slice(0,8)
+  let path=plan.path
+  for(let i=0;existsSync(path);i++) path=plan.path+'-'+suffix+(i ? '-'+i : '')
+  return {...plan,path,previous:undefined}
+}
+app.post<{Body:ImportRequest}>('/api/preview',async req=>importPlan(req.body))
 app.post<{Body:ImportRequest}>('/api/import',async req=>{
-  const plan=preview(req.body)
+  const {previous,...plan}=importPlan(req.body)
   if(plan.path!==req.body.destination) throw Error('请重新确认下载位置')
+  if(previous) return previous
   const repo=await download(plan)
   records.save(repo)
   return repo

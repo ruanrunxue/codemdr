@@ -19,3 +19,13 @@ test('仓库问答提供可打开的当前提交引用并可在重启后继续',
   await studio.restart();await studio.open();await page.getByRole('button',{name:/reader · one/}).click()
   await expect(page.getByText('何时会跳过文件？',{exact:true})).toBeVisible()
 })
+
+test('概览用可交互的模块图连接源码并提供可选自测',async({studio,page})=>{
+  await studio.open();await studio.selectModel();await studio.importRepo()
+  await page.getByRole('button',{name:'查看模块图'}).click()
+  await expect(page.locator('.tl-container')).toBeVisible({timeout:15000})
+  await page.getByRole('button',{name:'文件读取模块',exact:true}).click()
+  await expect(page.locator('[aria-current="location"]')).toContainText('function read')
+  await page.getByRole('button',{name:'概览自测'}).click()
+  await expect(page.getByText('哪个模块决定跳过文件？')).toBeVisible()
+})

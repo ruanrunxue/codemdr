@@ -1,3 +1,6 @@
+import {diagram} from '../packages/teaching/diagrams.ts'
+import {createRequire} from 'node:module'
+import {dirname} from 'node:path'
 import {grounding} from '../packages/teaching/grounding.ts'
 import {questionRoutes} from './questions.ts'
 import {indexing} from '../packages/workspace/indexing.ts'
@@ -54,6 +57,11 @@ app.get<{Params:{id:string}}>('/api/repos/:id/files',req=>files(records.get(req.
 app.get<{Params:{id:string},Querystring:{path:string}}>('/api/repos/:id/source',async req=>({text:await source(records.get(req.params.id),req.query.path)}))
 app.get<{Params:{id:string}}>('/api/repos/:id/index',async req=>indexes.ensure(records.get(req.params.id)))
 app.post<{Params:{id:string}}>('/api/repos/:id/index',async req=>indexes.ensure(records.get(req.params.id),true))
+app.post<{Params:{id:string}}>('/api/repos/:id/architecture',async req=>{
+  const repo=records.get(req.params.id)
+  return records.generate(repo.id,'architecture',()=>diagram(ground,repo,'TASK=ARCHITECTURE\n概览第一课，用一张图说明一次典型使用中各主要模块如何配合，附一道自测。',repo.name))
+})
+await app.register(staticFiles,{root:dirname(createRequire(import.meta.url).resolve('@tldraw/assets/package.json')),prefix:'/drawing-assets/',decorateReply:false})
 await app.register(staticFiles,{root:fileURLToPath(new URL('../dist',import.meta.url))})
 app.addHook('onClose',async()=>{await ground.close();await indexes.close();records.close()})
 async function shutdown(){await app.close();process.exit(0)}

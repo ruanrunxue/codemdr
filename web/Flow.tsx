@@ -4,16 +4,16 @@ import {Canvas} from './DiagramView.tsx'
 import {api} from './api.ts'
 import type {Diagram} from '../packages/teaching/diagrams.ts'
 import type {Location} from './Source.tsx'
-export function Flow({id,topic,open}:{id:string;topic:string;open:(l:Location)=>void}){
+export function Flow({id,topic,open,onFocus}:{onFocus:(node:string,step:number)=>void;id:string;topic:string;open:(l:Location)=>void}){
  const [graph,setGraph]=useState<Diagram>(),[step,setStep]=useState(0),[focus,setFocus]=useState(''),[error,setError]=useState(''),[attempt,setAttempt]=useState(0)
  useEffect(()=>{let active=true
- api<Diagram>('repos/'+id+'/lessons/'+topic+'/flow',{}).then(v=>{if(active){setGraph(v);setFocus(v.steps[0]?.node??v.nodes[0].id);setError('')}}).catch(e=>active&&setError(String(e)))
+ api<Diagram>('repos/'+id+'/lessons/'+topic+'/flow',{}).then(v=>{if(active){setGraph(v);setFocus(v.steps[0]?.node??v.nodes[0].id);onFocus(v.steps[0]?.node??v.nodes[0].id,0);setError('')}}).catch(e=>active&&setError(String(e)))
  return()=>{active=false}
  },[id,topic,attempt])
  if(!graph)return <p>{error||'Pi 正在核对源码流程…'} {error&&<Button onClick={()=>setAttempt(v=>v+1)}>重试流程图</Button>}</p>
  const selected=graph.nodes.find(n=>n.id===focus)
- function choose(nodeId:string){setFocus(nodeId);const i=graph!.steps.findIndex(s=>s.node===nodeId);if(i>=0)setStep(i)}
- function move(next:number){setStep(next);setFocus(graph!.steps[next].node)}
+ function choose(nodeId:string){setFocus(nodeId);const i=graph!.steps.findIndex(s=>s.node===nodeId);if(i>=0)setStep(i);onFocus(nodeId,i)}
+ function move(next:number){setStep(next);setFocus(graph!.steps[next].node);onFocus(graph!.steps[next].node,next)}
  return <section className="my-5"><h3>源码流程图</h3><Suspense fallback={<p>正在打开画布…</p>}><Canvas graph={graph} focus={focus} choose={choose}/></Suspense>
  <div className="my-2 flex flex-wrap gap-2">{graph.nodes.map(n=><Button key={n.id} size="sm" variant={n.id===focus?'secondary':'ghost'} onClick={()=>choose(n.id)}>{n.title}</Button>)}</div>
  <ul className="list-inside list-disc text-sm text-muted-foreground">{graph.edges.map((e,i)=><li key={i}>{graph.nodes.find(n=>n.id===e.from)?.title} → {e.label} → {graph.nodes.find(n=>n.id===e.to)?.title}{e.uncertain?'（待确认）':''}</li>)}</ul>

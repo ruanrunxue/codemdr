@@ -1,3 +1,4 @@
+import {courseRoutes} from './courses.ts'
 import {diagram} from '../packages/teaching/diagrams.ts'
 import {createRequire} from 'node:module'
 import {dirname} from 'node:path'
@@ -29,6 +30,7 @@ app.setErrorHandler((error: Error,_req,reply)=>reply.code(400).send({message:err
 const indexes=indexing(home,records)
 const teacher=teachingModel(home,records)
 const ground=grounding(teacher,indexes)
+courseRoutes(app,ground,records)
 questionRoutes(app,ground,records)
 modelRoutes(app,teacher,records)
 app.get('/api/config',async()=>({root:join(homedir(),'codemdr-workspace')}))

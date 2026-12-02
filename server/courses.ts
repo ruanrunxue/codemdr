@@ -1,0 +1,42 @@
+import type {FastifyInstance} from 'fastify'
+import {randomUUID} from 'node:crypto'
+import {z} from 'zod'
+import {Reference,verified,type Ref,type Grounding} from '../packages/teaching/grounding.ts'
+import type {Records} from '../packages/learning-records/index.ts'
+import {source,type Repository} from '../packages/workspace/index.ts'
+
+const TopicInput=z.object({title:z.string().min(1),theme:z.string().min(1),reason:z.string().min(1),ref:Reference})
+export type Topic={id:string;title:string;theme:string;reason:string;ref:Ref|null}
+export type Route={topics:Topic[];order:string[];goal:string}
+export type Lesson={text:string;excerpts:{ref:Ref;code:string}[]}
+export type Progress={current:string;visited:string[]}
+export const startProgress:Progress={current:'overview',visited:['overview']}
+export function courseRoutes(app:FastifyInstance,ground:Grounding,records:Records){
+ async function plan(repo:Repository){
+   return records.generate<Route>(repo.id,'route',async()=>{
+     const result=await ground.ask(repo,'TASK=ROUTE\n根据仓库安排若干后续知识点，第一课项目概览由平台提供。按推荐顺序输出，每站标题是具体问题，给出主题、理由、源码入口。',z.object({topics:z.array(TopicInput).min(1).max(24)}),repo.name)
+     const topics:Topic[]=[{id:'overview',title:'项目概览',theme:'入门',reason:'先了解项目用途和主要模块。',ref:null}]
+     for(const t of result.topics){if(t.title==='项目概览')continue;topics.push({...t,id:randomUUID(),ref:await verified(repo,t.ref)?t.ref:null})}
+     return {topics,order:topics.map(t=>t.id),goal:''}
+   })
+ }
+ app.post<{Params:{id:string}}>('/api/repos/:id/route',async r=>{
+   const repo=records.get(r.params.id)
+   return {route:await plan(repo),progress:records.read(repo.id,'progress',startProgress)}
+ })
+ app.post<{Params:{id:string;topic:string}}>('/api/repos/:id/lessons/:topic',async r=>{
+   const repo=records.get(r.params.id)
+   const route=await plan(repo)
+   const topic=route.topics.find(t=>t.id===r.params.topic)
+   if(!topic)throw Error('知识点不存在')
+   const progress=records.read(repo.id,'progress',startProgress)
+   records.write(repo.id,'progress',{current:topic.id,visited:[...new Set([...progress.visited,topic.id])]})
+   if(topic.id==='overview')return {text:'',excerpts:[]}
+   return records.generate<Lesson>(repo.id,'lesson:'+topic.id,async()=>{
+     const result=await ground.ask(repo,'TASK=LESSON\n从使用者熟悉的情形解释这个知识点，配少量关键源码。'+JSON.stringify(topic),z.object({text:z.string().min(1),refs:z.array(Reference).min(1).max(8)}),topic.title)
+     const excerpts:Lesson['excerpts']=[]
+     for(const ref of result.refs)if(await verified(repo,ref))excerpts.push({ref,code:(await source(repo,ref.path)).split('\n').slice(ref.line-1,Math.min(ref.end??ref.line,ref.line+11)).join('\n')})
+     return {text:result.text,excerpts}
+   })
+ })
+}

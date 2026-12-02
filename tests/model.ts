@@ -21,6 +21,8 @@ export async function fixtureModel(root:string) {
   return ()=>server.close()
 }
 function teachingReply(prompt:string){
+  if(prompt.includes('TASK=ROUTE'))return JSON.stringify({topics:['为何跳过文件？','怎样读取文件？','怎样返回结果？'].map(title=>({title,theme:'读取流程',reason:'从可观察行为追踪实现。',ref:{path:'reader.ts',line:2}}))})
+  if(prompt.includes('TASK=LESSON'))return JSON.stringify({text:'隐藏标记决定文件能否被读取。',refs:[{path:'reader.ts',line:2,end:3}]})
   if(prompt.includes('TASK=ARCHITECTURE'))return JSON.stringify({nodes:[{id:'read',title:'文件读取模块',explanation:'根据标记读取文件',ref:{path:'reader.ts',line:1}}],edges:[],selfCheck:{question:'哪个模块决定跳过文件？',answer:'文件读取模块。'}})
   if(prompt.includes('TASK=ANSWER')) return JSON.stringify({text:'隐藏文件会跳过，其他文件会读取。',refs:[{path:'reader.ts',line:2,end:2}]})
   return 'Reader 帮助开发者读取文件，典型用法是检查文件是否隐藏。'

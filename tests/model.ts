@@ -1,0 +1,25 @@
+import {createServer} from 'node:http'
+import {mkdir,writeFile} from 'node:fs/promises'
+import {join} from 'node:path'
+import {once} from 'node:events'
+import type {AddressInfo} from 'node:net'
+export async function fixtureModel(root:string) {
+  const server=createServer(async(req,res)=>{
+    let body='';for await(const chunk of req) body+=chunk
+    const data=JSON.parse(body)
+    const prompt=String(data.messages.filter((m:{role:string})=>m.role==='user').at(-1)?.content)
+    const answer=teachingReply(prompt)
+    res.writeHead(200,{'Content-Type':'text/event-stream'})
+    for(const choice of [{delta:{role:'assistant',content:answer},finish_reason:null},{delta:{},finish_reason:'stop'}]) {
+      res.write('data: '+JSON.stringify({id:'fixture',object:'chat.completion.chunk',created:1,model:'reader',choices:[{index:0,...choice}]})+'\n\n')
+    }
+    res.end('data: [DONE]\n\n')
+  })
+  server.listen(0,'127.0.0.1');await once(server,'listening')
+  const pi=join(root,'state','pi');await mkdir(pi,{recursive:true})
+  await writeFile(join(pi,'models.json'),JSON.stringify({providers:{fixture:{api:'openai-completions',baseUrl:'http://127.0.0.1:'+(server.address() as AddressInfo).port+'/v1',apiKey:'fixture',models:[{id:'reader'}]}}}))
+  return ()=>server.close()
+}
+function teachingReply(prompt:string){
+  return 'Reader 帮助开发者读取文件，典型用法是检查文件是否隐藏。'
+}

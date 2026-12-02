@@ -1,3 +1,4 @@
+import {fixtureModel} from './model.ts'
 import { test as base, expect } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
@@ -6,10 +7,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 export { expect }
-type Studio = { workspace: string; root: string; url: string; address: string; open(): Promise<void>; restart(): Promise<void>; git(cwd: string, ...args: string[]): string }
+type Studio = { importRepo():Promise<void>; workspace: string; root: string; url: string; address: string; open(): Promise<void>; restart(): Promise<void>; git(cwd: string, ...args: string[]): string }
 export const test = base.extend<{studio: Studio}>({
   studio: async ({page}, use) => {
     const root = await mkdtemp(join(tmpdir(), 'codemdr-test-'))
+    const closeModel=await fixtureModel(root)
     const source = join(root, 'upstream')
     await mkdir(source)
     const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-C', cwd, ...args], {encoding:'utf8'}).trim()
@@ -23,7 +25,11 @@ export const test = base.extend<{studio: Studio}>({
     let child: ChildProcess | undefined
     const stop = async () => { if (child && child.exitCode === null && !child.signalCode) { const closed = once(child,'close'); child.kill(); await closed } }
     const studio: Studio = { root, workspace: join(root,'workspace'), url, git, address:'',
-      open: async () => { await page.goto(studio.address) },
+      importRepo:async()=>{
+        await page.getByLabel('仓库链接').fill(url);await page.getByLabel('工作区目录').fill(studio.workspace)
+        await page.getByRole('button',{name:'预览下载位置'}).click();await page.getByRole('button',{name:'确认下载'}).click()
+        await expect(page.getByRole('heading',{name:'reader',exact:true})).toBeVisible()
+      },open: async () => { await page.goto(studio.address) },
       restart: async () => {
         await stop()
         child = spawn(process.execPath, ['server/main.ts'], {env:{...process.env,
@@ -41,6 +47,6 @@ export const test = base.extend<{studio: Studio}>({
         })
       },
     }
-    try { await studio.restart(); await use(studio) } finally { await stop(); await rm(root,{recursive:true,force:true}) }
+    try { await studio.restart(); await use(studio) } finally { closeModel(); await stop(); await rm(root,{recursive:true,force:true}) }
   },
 })

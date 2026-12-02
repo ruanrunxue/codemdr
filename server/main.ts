@@ -1,3 +1,5 @@
+import {teachingModel} from '../packages/teaching/model.ts'
+import {modelRoutes} from './model-routes.ts'
 import Fastify from 'fastify'
 import staticFiles from '@fastify/static'
 import { createHash } from 'node:crypto'
@@ -18,6 +20,8 @@ app.addHook('onRequest',async (request,reply)=>{
     return reply.code(403).send({message:'请从本机应用打开此页面'})
 })
 app.setErrorHandler((error: Error,_req,reply)=>reply.code(400).send({message:error.message}))
+const teacher=teachingModel(home,records)
+modelRoutes(app,teacher,records)
 app.get('/api/config',async()=>({root:join(homedir(),'codemdr-workspace')}))
 app.get('/api/repos',async()=>records.all())
 function importPlan(input: ImportRequest) {

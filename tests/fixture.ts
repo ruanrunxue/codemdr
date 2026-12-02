@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 export { expect }
-type Studio = {
+export type Studio = {
   selectModel(label?: string): Promise<void>
   importRepo(): Promise<void>
   workspace: string

@@ -82,6 +82,14 @@ export async function fixtureModel(root: string) {
   return () => server.close()
 }
 function teachingReply(prompt: string) {
+  if (prompt.includes('TASK=ANSWER') && prompt.includes('两个 return 语句'))
+    return JSON.stringify({
+      text: 'hidden=true => skip\nhidden=false => read',
+      refs: [
+        { path: 'reader.ts', line: 2 },
+        { path: 'reader.ts', line: 3 },
+      ],
+    })
   if (prompt.includes('TASK=ANSWER') && prompt.includes('搜索未索引的文件'))
     return JSON.stringify({
       text: '根据原文，隐藏时跳过。',
@@ -89,7 +97,26 @@ function teachingReply(prompt: string) {
     })
 
   if (prompt.includes('TASK=FIX_REFERENCE')) return '{"ref":null}'
+  if (prompt.includes('TASK=FIX_EDGE') && prompt.includes('可见'))
+    return JSON.stringify({
+      edge: {
+        from: 'n0',
+        to: 'n2',
+        label: '可见',
+        uncertain: false,
+        ref: { path: 'reader.ts', line: 3 },
+        evidence: "return 'read'",
+      },
+    })
   if (prompt.includes('TASK=FIX_EDGE')) return '{"edge":null}'
+  if (prompt.includes('TASK=VERIFY_DIRECTIONS'))
+    return JSON.stringify({
+      directions: [
+        { index: 0, from: 'n0', to: 'n1' },
+        { index: 1, from: 'n0', to: 'n2' },
+        { index: 2, from: 'n0', to: 'n1' },
+      ],
+    })
   if (prompt.includes('TASK=FIX_STEP')) return '{"step":null}'
   if (prompt.includes('TASK=FLOW'))
     return JSON.stringify({
@@ -113,8 +140,31 @@ function teachingReply(prompt: string) {
           to: 'n2',
           label: '可见',
           uncertain: false,
-          ref: { path: 'reader.ts', line: 3 },
+          ref: { path: 'reader.ts', line: 0 },
           evidence: "return 'read'",
+        },
+        {
+          from: 'n0',
+          to: 'n2',
+          label: 'hidden 为真',
+          uncertain: false,
+          ref: { path: 'reader.ts', line: 2 },
+          evidence: "if (hidden) return 'skip'",
+        },
+        {
+          from: 'n2',
+          to: 'n0',
+          label: '回到入口',
+          uncertain: false,
+          ref: { path: 'reader.ts', line: 1 },
+          evidence: 'function read(hidden: boolean)',
+        },
+        {
+          from: 'n0',
+          to: 'n3',
+          label: '读取配置',
+          uncertain: false,
+          ref: { path: 'reader.ts', line: -1 },
         },
         { from: 'n0', to: 'missing', label: '其他关系', uncertain: true },
       ],

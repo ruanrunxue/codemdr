@@ -5,6 +5,7 @@ import { Type } from 'typebox'
 import { z } from 'zod'
 import { graphCommand, type Indexing } from '../workspace/indexing.ts'
 import { source, type Repository } from '../workspace/index.ts'
+import { sourceLines } from '../workspace/source-lines.ts'
 import type { Teacher } from './model.ts'
 
 export const Reference = z.object({
@@ -13,13 +14,32 @@ export const Reference = z.object({
   end: z.number().int().min(1).optional(),
 })
 export type Ref = z.infer<typeof Reference>
-export async function verified(repo: Repository, ref: Ref) {
-  try {
-    const n = (await source(repo, ref.path)).split(/\r?\n/).length
-    return ref.line <= n && (ref.end ?? ref.line) >= ref.line && (ref.end ?? ref.line) <= n
-  } catch {
-    return false
+// A lesson typically cites several lines of the same blob. Keep one file per
+// operation so repeated checks share the Git read without retaining a whole repo.
+export function referenceReader(repo: Repository) {
+  let previous: { path: string; lines: Promise<string[]> } | undefined
+  return async (ref: Ref, maxLines?: number) => {
+    try {
+      if (previous?.path !== ref.path)
+        previous = { path: ref.path, lines: source(repo, ref.path).then(sourceLines) }
+      const lines = await previous.lines
+      const end = ref.end ?? ref.line
+      if (
+        !Number.isInteger(ref.line) ||
+        !Number.isInteger(end) ||
+        ref.line < 1 ||
+        end < ref.line ||
+        end > lines.length
+      )
+        return null
+      return lines.slice(ref.line - 1, Math.min(end, ref.line - 1 + (maxLines ?? lines.length)))
+    } catch {
+      return null
+    }
   }
+}
+export async function verified(repo: Repository, ref: Ref) {
+  return (await referenceReader(repo)(ref, 1)) !== null
 }
 export function grounding(teacher: Teacher, indexes: Indexing) {
   let shuttingDown = false

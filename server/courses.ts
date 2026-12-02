@@ -1,10 +1,16 @@
-import { diagram } from '../packages/teaching/diagrams.ts'
+import { diagram, savedDiagram } from '../packages/teaching/diagrams.ts'
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { Reference, verified, type Ref, type Grounding } from '../packages/teaching/grounding.ts'
+import {
+  Reference,
+  referenceReader,
+  verified,
+  type Ref,
+  type Grounding,
+} from '../packages/teaching/grounding.ts'
 import type { Records } from '../packages/learning-records/index.ts'
-import { source, type Repository } from '../packages/workspace/index.ts'
+import type { Repository } from '../packages/workspace/index.ts'
 
 const TopicInput = z.object({
   title: z.string().min(1),
@@ -15,6 +21,27 @@ const TopicInput = z.object({
 export type Topic = { id: string; title: string; theme: string; reason: string; ref: Ref | null }
 export type Route = { topics: Topic[]; order: string[]; goal: string }
 export type Lesson = { text: string; excerpts: { ref: Ref; code: string }[] }
+function boundedExcerpt(ref: Ref, text: string) {
+  const lines = text.slice(0, 4000).split(/\r?\n/, 12)
+  const end = ref.line + lines.length - 1
+  return { ref: ref.end === undefined ? ref : { ...ref, end }, code: lines.join('\n') }
+}
+
+export function readLesson(records: Records, id: string, topic: string) {
+  const key = 'lesson:' + topic
+  const lesson = records.read<Lesson | null>(id, key, null)
+  if (!lesson) return null
+  const excerpts = lesson.excerpts.map(({ ref, code }) => boundedExcerpt(ref, code))
+  if (
+    excerpts.some(
+      (e, i) => e.code !== lesson.excerpts[i].code || e.ref.end !== lesson.excerpts[i].ref.end,
+    )
+  ) {
+    lesson.excerpts = excerpts
+    records.write(id, key, lesson)
+  }
+  return lesson
+}
 export type Progress = { current: string; visited: string[] }
 export const startProgress: Progress = { current: 'overview', visited: ['overview'] }
 export function courseRoutes(app: FastifyInstance, ground: Grounding, records: Records) {
@@ -121,7 +148,7 @@ export function courseRoutes(app: FastifyInstance, ground: Grounding, records: R
         id = req.params.topic
       const topic = (await plan(repo)).topics.find((t) => t.id === id)
       if (!topic || id === 'overview') throw Error('请选择一个源码知识点')
-      return records.generate(repo.id, 'flow:' + id, () =>
+      return savedDiagram(records, ground, repo, 'flow:' + id, () =>
         diagram(
           ground,
           repo,
@@ -142,36 +169,27 @@ export function courseRoutes(app: FastifyInstance, ground: Grounding, records: R
       const progress = records.read(repo.id, 'progress', startProgress)
       records.write(repo.id, 'progress', { ...progress, current: topic.id })
       if (topic.id === 'overview') return { text: '', excerpts: [] }
-      const lesson = await records.generate<Lesson>(repo.id, 'lesson:' + topic.id, async () => {
-        const result = await ground.ask(
-          repo,
-          'TASK=LESSON\n从使用者熟悉的情形解释这个知识点，配少量关键源码。' + JSON.stringify(topic),
-          z.object({ text: z.string().min(1), refs: z.array(Reference).min(1).max(8) }),
-          topic.title,
-        )
-        const excerpts: Lesson['excerpts'] = []
-        for (const ref of result.refs)
-          if (await verified(repo, ref))
-            excerpts.push({
-              ref,
-              code: (await source(repo, ref.path))
-                .split('\n')
-                .slice(ref.line - 1, Math.min(ref.end ?? ref.line, ref.line + 11))
-                .join('\n'),
-            })
-        if (!excerpts.length && topic.ref && (await verified(repo, topic.ref))) {
-          const ref = topic.ref
-          excerpts.push({
-            ref,
-            code: (await source(repo, ref.path))
-              .split('\n')
-              .slice(ref.line - 1, ref.end ?? ref.line)
-              .join('\n'),
-          })
-        }
-        if (!excerpts.length) throw Error('课程未能提供可核对的源码，请重试')
-        return { text: result.text, excerpts }
-      })
+      const lesson =
+        readLesson(records, repo.id, topic.id) ??
+        (await records.generate<Lesson>(repo.id, 'lesson:' + topic.id, async () => {
+          const result = await ground.ask(
+            repo,
+            'TASK=LESSON\n从使用者熟悉的情形解释这个知识点，配少量关键源码。' +
+              JSON.stringify(topic),
+            z.object({ text: z.string().min(1), refs: z.array(Reference).min(1).max(8) }),
+            topic.title,
+          )
+          const excerpts: Lesson['excerpts'] = []
+          const read = referenceReader(repo)
+          async function addExcerpt(ref: Ref) {
+            const lines = await read(ref, 12)
+            if (lines) excerpts.push(boundedExcerpt(ref, lines.join('\n')))
+          }
+          for (const ref of result.refs) await addExcerpt(ref)
+          if (!excerpts.length && topic.ref) await addExcerpt(topic.ref)
+          if (!excerpts.length) throw Error('课程未能提供可核对的源码，请重试')
+          return { text: result.text, excerpts }
+        }))
       const latest = records.read(repo.id, 'progress', startProgress)
       records.write(repo.id, 'progress', {
         ...latest,

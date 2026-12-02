@@ -97,6 +97,7 @@ test('已有课程的 30 个节点直接导出为可编辑图，保留待确认�
   }))
   const records = openRecords(join(studio.root, 'state'))
   try {
+    records.write(id, 'drawio:v1:architecture', '<mxGraphModel/>')
     records.write(id, 'architecture', {
       nodes,
       edges: nodes.slice(1).map((n, i) => ({
@@ -131,11 +132,12 @@ test('已有课程的 30 个节点直接导出为可编辑图，保留待确认�
     return {
       nodes: vertices.length,
       edges: edges.length,
+      uncertain: edges.filter((cell) => cell.getAttribute('style')?.includes('dashed=1')).length,
       dashed: branch?.getAttribute('style')?.includes('dashed=1'),
       target: doc.getElementById(branch?.getAttribute('target') || '')?.getAttribute('value'),
     }
   }, xml)
-  expect(result).toEqual({ nodes: 30, edges: 29, dashed: true, target: '模块 1' })
+  expect(result).toEqual({ nodes: 30, edges: 29, uncertain: 29, dashed: true, target: '模块 1' })
   await studio.restart()
   const restored = await page.request.get(
     studio.address + '/api/repos/' + id + '/diagrams/overview',

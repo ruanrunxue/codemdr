@@ -10,6 +10,12 @@ test('静态流程两条分支、步进和局部待确认仍可核查', async ({
   })
   await expect(page.getByText('检查标记 → 隐藏 → 跳过文件')).toBeVisible()
   await expect(page.getByText('检查标记 → 可见 → 读取文件')).toBeVisible()
+  await expect(page.getByText('检查标记 → hidden 为真 → 读取文件（待确认）')).toBeVisible()
+  await expect(page.getByText('读取文件 → 回到入口 → 检查标记（待确认）')).toBeVisible()
+  await expect(page.getByText('检查标记 → 读取配置 → 外部配置（待确认）')).toBeVisible()
+  await expect(
+    page.getByText('检查标记 → 可见 → 读取文件').getByRole('button', { name: 'reader.ts:3' }),
+  ).toBeVisible()
   await page.getByRole('button', { name: '下一步', exact: true }).click()
   await expect(page.getByLabel('当前步骤')).toContainText('命中条件后跳过')
   const selected = viewer.getByText('跳过文件', { exact: true }).first()

@@ -5,6 +5,7 @@ import { mkdir, rm, writeFile, rename } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 
 const run = promisify(execFile)
+const maxSourceBytes = 4 * 1024 * 1024
 export type Repository = {
   id: string
   url: string
@@ -100,7 +101,7 @@ export async function materializeIndex(repo: Repository, cwd: string, signal: Ab
   for (const entry of all) {
     // CodeGraph's default maximum file size is 4 MiB. Keep its own storage outside the source snapshot.
     if (
-      entry.size > 4 * 1024 * 1024 ||
+      entry.size > maxSourceBytes ||
       entry.path.split('/').some((segment) => segment === '.codegraph' || segment === '.git')
     )
       continue
@@ -119,7 +120,7 @@ export async function source(repo: Repository, path: string) {
   if (!(await files(repo)).includes(path)) throw Error('当前提交中找不到这个文件')
   const object = repo.sha + ':' + path
   const size = Number(await git(['-C', repo.path, 'cat-file', '-s', object]))
-  if (size > 2 * 1024 * 1024) throw Error('文件超过 2 MiB，暂不支持在线阅读')
+  if (size > maxSourceBytes) throw Error('文件超过 4 MiB，暂不支持在线阅读')
   const value = await git(['-C', repo.path, 'cat-file', 'blob', object])
   if (value.includes('\0')) throw Error('请选择文本文件')
   return value

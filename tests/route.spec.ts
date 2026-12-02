@@ -10,3 +10,16 @@ test('知识目录和路线打开同一节课并在重启后续学',async({studi
   await page.getByRole('button',{name:/reader · one/}).click()
   await expect(page.getByText('隐藏标记决定文件能否被读取。',{exact:true})).toBeVisible()
 })
+
+test('新目标重排后续路线并保留已学知识点',async({studio,page})=>{
+ await studio.open();await studio.selectModel();await studio.importRepo()
+ await page.getByRole('button',{name:'为何跳过文件？',exact:true}).click()
+ await page.getByLabel('新的学习目标').fill('优先学习返回结果')
+ await page.getByRole('button',{name:'调整后续路线'}).click()
+ await expect(page.getByText('先看返回值对应的分支。',{exact:false}).first()).toBeVisible()
+ const stations=page.getByRole('tabpanel').getByRole('listitem')
+ await expect(stations.nth(2)).toContainText('怎样返回结果？')
+ await studio.restart();await studio.open();await page.getByRole('button',{name:/reader · one/}).click()
+ await expect(page.getByText('隐藏标记决定文件能否被读取。',{exact:true})).toBeVisible()
+ await expect(stations.nth(2)).toContainText('怎样返回结果？')
+})

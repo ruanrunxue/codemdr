@@ -24,6 +24,25 @@ export function courseRoutes(app:FastifyInstance,ground:Grounding,records:Record
    const repo=records.get(r.params.id)
    return {route:await plan(repo),progress:records.read(repo.id,'progress',startProgress)}
  })
+ app.post<{Params:{id:string};Body:{goal:string}}>('/api/repos/:id/route/goal',async req=>{
+   const repo=records.get(req.params.id),goal=z.string().trim().min(1).max(2000).parse(req.body.goal)
+   const route=await plan(repo),progress=records.read(repo.id,'progress',startProgress)
+   const fixed=route.order.filter(id=>progress.visited.includes(id))
+   const upcoming=route.order.filter(id=>!fixed.includes(id)).map(id=>route.topics.find(t=>t.id===id)!)
+   if(!upcoming.length)throw Error('已读完所有知识点')
+   const response=await ground.ask(repo,'TASK=REPLAN\n学习目标：'+goal+'。按新目标排列以下未学知识点。index 从 1 开始，每个出现一次。说明理由，引用源码。'+JSON.stringify(upcoming),z.object({stations:z.array(z.object({index:z.number().int().min(1),reason:z.string().min(1),ref:Reference}))}),goal)
+   const indices=response.stations.map(x=>x.index)
+   if(indices.length!==upcoming.length||new Set(indices).size!==upcoming.length||indices.some(i=>i>upcoming.length))throw Error('Pi 给出的路线包含遗漏或重复的知识点，请重试')
+   const replacements=new Map<string,Topic>()
+   for(const station of response.stations){
+     const old=upcoming[station.index-1]
+     if(!await verified(repo,station.ref))throw Error('新的推荐理由未能找到源码依据，请重试')
+     replacements.set(old.id,{...old,reason:station.reason,ref:station.ref})
+   }
+   if(JSON.stringify(records.read(repo.id,'route',null))!==JSON.stringify(route)||JSON.stringify(records.read(repo.id,'progress',startProgress))!==JSON.stringify(progress))throw Error('学习进度已变化，请重新调整路线')
+   const updated={goal,topics:route.topics.map(t=>replacements.get(t.id)??t),order:[...fixed,...replacements.keys()]}
+   records.write(repo.id,'route',updated);return updated
+ })
  app.post<{Params:{id:string;topic:string}}>('/api/repos/:id/lessons/:topic',async r=>{
    const repo=records.get(r.params.id)
    const route=await plan(repo)

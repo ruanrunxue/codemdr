@@ -1,5 +1,5 @@
-@import "tailwindcss";
-@import "tw-animate-css";
+@import 'tailwindcss';
+@import 'tw-animate-css';
 @custom-variant dark (&:is(.dark *));
 
 /* shadcn/ui · New York · Neutral (Tailwind v4) */
@@ -110,10 +110,117 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
-@layer base{*{@apply border-border}body{@apply bg-background text-foreground;font-family:Inter,system-ui,sans-serif}button{cursor:pointer}h1{@apply mb-4 text-3xl font-semibold tracking-tight}h2{@apply text-xl font-semibold}h3{@apply mb-2 font-semibold}p{line-height:1.7}code{overflow-wrap:anywhere}}
-.brand{display:flex;align-items:center;gap:1rem;padding:16px 24px;border-bottom:1px solid var(--color-border);background:var(--card)}.brand b{font:700 25px Georgia,serif}.brand span,.revision{color:var(--color-muted-foreground);font-size:.85rem}
-.import{max-width:580px}.reader{display:grid;grid-template-columns:minmax(130px,28%) minmax(0,1fr);border:1px solid var(--color-border);background:var(--card)}.file-list,.code-pane{padding:14px;min-width:0}.file-list{max-height:65vh;overflow:auto;border-right:1px solid var(--color-border)}.code-pane header,.code-pane form{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.code-pane pre{overflow:auto;max-height:60vh;font:13px/1.7 monospace}.code-pane pre span{display:inline-block;width:42px;color:var(--muted-foreground)}.code-pane [aria-current]{background:var(--accent);box-shadow:inset 2px 0 var(--primary)}@media(max-width:700px){.reader{grid-template-columns:1fr}.file-list{max-height:150px;border-bottom:1px solid var(--color-border)}}
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: Inter, system-ui, sans-serif;
+  }
+  button {
+    cursor: pointer;
+  }
+  h1 {
+    @apply mb-4 text-3xl font-semibold tracking-tight;
+  }
+  h2 {
+    @apply text-xl font-semibold;
+  }
+  h3 {
+    @apply mb-2 font-semibold;
+  }
+  p {
+    line-height: 1.7;
+  }
+  code {
+    overflow-wrap: anywhere;
+  }
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--card);
+}
+.brand b {
+  font:
+    700 25px Georgia,
+    serif;
+}
+.brand span,
+.revision {
+  color: var(--color-muted-foreground);
+  font-size: 0.85rem;
+}
+.import {
+  max-width: 580px;
+}
+.reader {
+  display: grid;
+  grid-template-columns: minmax(130px, 28%) minmax(0, 1fr);
+  border: 1px solid var(--color-border);
+  background: var(--card);
+}
+.file-list,
+.code-pane {
+  padding: 14px;
+  min-width: 0;
+}
+.file-list {
+  max-height: 65vh;
+  overflow: auto;
+  border-right: 1px solid var(--color-border);
+}
+.code-pane header,
+.code-pane form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.code-pane pre {
+  overflow: auto;
+  max-height: 60vh;
+  font: 13px/1.7 monospace;
+}
+.code-pane pre span {
+  display: inline-block;
+  width: 42px;
+  color: var(--muted-foreground);
+}
+.code-pane [aria-current] {
+  background: var(--accent);
+  box-shadow: inset 2px 0 var(--primary);
+}
+@media (max-width: 700px) {
+  .reader {
+    grid-template-columns: 1fr;
+  }
+  .file-list {
+    max-height: 150px;
+    border-bottom: 1px solid var(--color-border);
+  }
+}
 
-@media(max-width:520px){.brand{gap:.65rem;padding:12px 15px}.brand span{white-space:nowrap;font-size:.75rem}}
+@media (max-width: 520px) {
+  .brand {
+    gap: 0.65rem;
+    padding: 12px 15px;
+  }
+  .brand span {
+    white-space: nowrap;
+    font-size: 0.75rem;
+  }
+}
 
-.diagram .tl-container { --tl-color-background:var(--background); --tl-color-selected:var(--primary); --tl-color-selected-contrast:var(--primary-foreground); --tl-color-focus:var(--ring); --tl-color-selection-fill:var(--muted); --tl-color-selection-stroke:var(--primary) }
+.diagram .tl-container {
+  --tl-color-background: var(--background);
+  --tl-color-selected: var(--primary);
+  --tl-color-selected-contrast: var(--primary-foreground);
+  --tl-color-focus: var(--ring);
+  --tl-color-selection-fill: var(--muted);
+  --tl-color-selection-stroke: var(--primary);
+}

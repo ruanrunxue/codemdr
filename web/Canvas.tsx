@@ -1,10 +1,40 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Tldraw, createShapeId, toRichText, type Editor, type TLEventInfo } from 'tldraw'
+import {
+  Tldraw,
+  DEFAULT_THEME,
+  createShapeId,
+  toRichText,
+  type Editor,
+  type TLEventInfo,
+} from 'tldraw'
 import dagre from '@dagrejs/dagre'
 import { getAssetUrls } from '@tldraw/assets/selfHosted.js'
 import 'tldraw/tldraw.css'
 import type { Diagram } from '../packages/teaching/diagrams.ts'
 const assets = getAssetUrls({ baseUrl: '/drawing-assets/' })
+// Canvas overlays paint pixels directly and cannot resolve CSS variables on their own.
+function shadcnCanvasThemes() {
+  const styles = getComputedStyle(document.documentElement)
+  const token = (name: string) => styles.getPropertyValue('--' + name).trim()
+  const palette = {
+    ...DEFAULT_THEME.colors.light,
+    text: token('foreground'),
+    background: token('background'),
+    solid: token('card'),
+    selectionStroke: token('primary'),
+    selectionFill: token('background'),
+    selectedContrast: token('primary-foreground'),
+    brushStroke: token('ring'),
+    brushFill: token('muted'),
+    black: {
+      ...DEFAULT_THEME.colors.light.black,
+      solid: token('foreground'),
+      semi: token('muted'),
+      fill: token('muted'),
+    },
+  }
+  return { default: { ...DEFAULT_THEME, colors: { light: palette, dark: palette } } }
+}
 export default function Canvas({
   graph,
   focus,
@@ -14,6 +44,7 @@ export default function Canvas({
   focus?: string
   choose: (id: string) => void
 }) {
+  const [themes] = useState(shadcnCanvasThemes)
   const [editor, setEditor] = useState<Editor>()
   const action = useRef(choose)
   action.current = choose
@@ -32,6 +63,7 @@ export default function Canvas({
       aria-label="源码关系画布"
     >
       <Tldraw
+        themes={themes}
         hideUi
         assetUrls={assets}
         licenseKey={import.meta.env.VITE_TLDRAW_LICENSE_KEY}

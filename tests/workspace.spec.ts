@@ -36,3 +36,13 @@ test('同源复用、同名隔离并在重启后恢复', async ({studio,page}) =
   await page.getByRole('button',{name:/reader · one/}).click()
   await expect(page.getByRole('button',{name:'reader.ts'})).toBeVisible()
 })
+
+test('后台建立真实索引并在重建期间阅读源码',async({studio,page})=>{
+  await studio.open();await studio.importRepo()
+  await page.getByRole('button',{name:'reader.ts',exact:true}).click()
+  await expect(page.getByText(/索引就绪/)).toBeVisible({timeout:20000})
+  await expect(page.getByText(/typescript/i).first()).toBeVisible()
+  await page.getByRole('button',{name:'重建索引'}).click()
+  await expect(page.locator('pre')).toContainText('return')
+  await expect(page.getByText(/索引就绪/)).toBeVisible({timeout:20000})
+})

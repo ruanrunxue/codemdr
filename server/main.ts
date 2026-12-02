@@ -1,3 +1,4 @@
+import {indexing} from '../packages/workspace/indexing.ts'
 import {teachingModel} from '../packages/teaching/model.ts'
 import {modelRoutes} from './model-routes.ts'
 import Fastify from 'fastify'
@@ -20,6 +21,7 @@ app.addHook('onRequest',async (request,reply)=>{
     return reply.code(403).send({message:'请从本机应用打开此页面'})
 })
 app.setErrorHandler((error: Error,_req,reply)=>reply.code(400).send({message:error.message}))
+const indexes=indexing(home,records)
 const teacher=teachingModel(home,records)
 modelRoutes(app,teacher,records)
 app.get('/api/config',async()=>({root:join(homedir(),'codemdr-workspace')}))
@@ -41,12 +43,15 @@ app.post<{Body:ImportRequest}>('/api/import',async req=>{
   if(previous) return previous
   const repo=await download(plan)
   records.save(repo)
+  indexes.ensure(repo)
   return repo
 })
 app.get<{Params:{id:string}}>('/api/repos/:id/files',req=>files(records.get(req.params.id)))
 app.get<{Params:{id:string},Querystring:{path:string}}>('/api/repos/:id/source',async req=>({text:await source(records.get(req.params.id),req.query.path)}))
+app.get<{Params:{id:string}}>('/api/repos/:id/index',async req=>indexes.ensure(records.get(req.params.id)))
+app.post<{Params:{id:string}}>('/api/repos/:id/index',async req=>indexes.ensure(records.get(req.params.id),true))
 await app.register(staticFiles,{root:fileURLToPath(new URL('../dist',import.meta.url))})
-app.addHook('onClose',async()=>records.close())
+app.addHook('onClose',async()=>{await indexes.close();records.close()})
 process.on('SIGTERM',()=>void app.close())
 process.on('SIGINT',()=>void app.close())
 console.log(await app.listen({port:Number(process.env.PORT ?? 4173),host:'127.0.0.1'}))

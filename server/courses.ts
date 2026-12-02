@@ -1,3 +1,4 @@
+import {diagram} from '../packages/teaching/diagrams.ts'
 import type {FastifyInstance} from 'fastify'
 import {randomUUID} from 'node:crypto'
 import {z} from 'zod'
@@ -42,6 +43,12 @@ export function courseRoutes(app:FastifyInstance,ground:Grounding,records:Record
    if(JSON.stringify(records.read(repo.id,'route',null))!==JSON.stringify(route)||JSON.stringify(records.read(repo.id,'progress',startProgress))!==JSON.stringify(progress))throw Error('学习进度已变化，请重新调整路线')
    const updated={goal,topics:route.topics.map(t=>replacements.get(t.id)??t),order:[...fixed,...replacements.keys()]}
    records.write(repo.id,'route',updated);return updated
+ })
+ app.post<{Params:{id:string;topic:string}}>('/api/repos/:id/lessons/:topic/flow',async req=>{
+   const repo=records.get(req.params.id),id=req.params.topic
+   const topic=(await plan(repo)).topics.find(t=>t.id===id)
+   if(!topic||id==='overview')throw Error('请选择一个源码知识点')
+   return records.generate(repo.id,'flow:'+id,()=>diagram(ground,repo,'TASK=FLOW\n为这个知识点生成静态流程图，明确分支条件、每个去向及箭头方向，steps 是依次聚焦的节点和讲解。运行配置决定的关系标待确认。'+JSON.stringify(topic),topic.title))
  })
  app.post<{Params:{id:string;topic:string}}>('/api/repos/:id/lessons/:topic',async r=>{
    const repo=records.get(r.params.id)

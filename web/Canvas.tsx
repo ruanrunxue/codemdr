@@ -12,7 +12,7 @@ export default function Canvas({graph,focus,choose}:{graph:Diagram;focus?:string
    if(!editor||!focus)return
    const index=graph.nodes.findIndex(n=>n.id===focus)
    const bounds=editor.getShapePageBounds(createShapeId('node-'+index))
-   if(bounds)editor.zoomToBounds(bounds,{targetZoom:1,animation:{duration:180}})
+   if(bounds){editor.select(createShapeId('node-'+index));editor.zoomToBounds(bounds,{targetZoom:1,animation:{duration:180}})}
  },[editor,focus,graph])
  return <div className="relative h-80 overflow-hidden rounded-md border" aria-label="源码关系画布"><Tldraw hideUi assetUrls={assets} licenseKey={import.meta.env.VITE_TLDRAW_LICENSE_KEY} onMount={ed=>{
    const g=new dagre.graphlib.Graph({multigraph:true}).setGraph({rankdir:'LR',nodesep:60,ranksep:130}).setDefaultEdgeLabel(()=>({}))

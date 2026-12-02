@@ -21,6 +21,14 @@ export async function fixtureModel(root:string) {
   return ()=>server.close()
 }
 function teachingReply(prompt:string){
+  if(prompt.includes('TASK=FIX_REFERENCE'))return '{"ref":null}'
+  if(prompt.includes('TASK=FIX_EDGE'))return '{"edge":null}'
+  if(prompt.includes('TASK=FIX_STEP'))return '{"step":null}'
+  if(prompt.includes('TASK=FLOW'))return JSON.stringify({
+    nodes:['检查标记','跳过文件','读取文件','外部配置'].map((title,i)=>({id:'n'+i,title,explanation:title,ref:{path:i===3?'absent.ts':'reader.ts',line:i+1}})),
+    edges:[{from:'n0',to:'n1',label:'隐藏',uncertain:false},{from:'n0',to:'n2',label:'可见',uncertain:false},{from:'n0',to:'missing',label:'其他关系',uncertain:true}],
+    steps:[{node:'n0',text:'判断文件是否隐藏'},{node:'n1',text:'命中条件后跳过'},{node:'n2',text:'否则读取文件'},{node:'missing',text:'动态配置'}],
+    selfCheck:{question:'何时跳过？',answer:'隐藏时。'}})
   if(prompt.includes('TASK=REPLAN'))return JSON.stringify({stations:[2,1].map(index=>({index,reason:'先看返回值对应的分支。',ref:{path:'reader.ts',line:3}}))})
   if(prompt.includes('TASK=ROUTE'))return JSON.stringify({topics:['为何跳过文件？','怎样读取文件？','怎样返回结果？'].map(title=>({title,theme:'读取流程',reason:'从可观察行为追踪实现。',ref:{path:'reader.ts',line:2}}))})
   if(prompt.includes('TASK=LESSON'))return JSON.stringify({text:'隐藏标记决定文件能否被读取。',refs:[{path:'reader.ts',line:2,end:3}]})

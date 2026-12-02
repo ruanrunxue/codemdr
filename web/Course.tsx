@@ -1,3 +1,4 @@
+import {Flow} from './Flow.tsx'
 import {Input} from '@/components/ui/input'
 import {Field,FieldLabel} from '@/components/ui/field'
 import React,{useEffect,useRef,useState} from 'react'
@@ -28,6 +29,6 @@ export function Course({id,modelVersion,ready,open}:{id:string;modelVersion:numb
  e.preventDefault();setAdjusting(true);setError('');try{setRoute(await api<Route>(base+'/route/goal',{goal}));setGoal('')}catch(e){setError(String(e))}finally{setAdjusting(false)}
  }}><Field className="max-w-sm"><FieldLabel htmlFor="new-goal">新的学习目标</FieldLabel><Input required id="new-goal" value={goal} onChange={e=>setGoal(e.target.value)}/></Field><Button variant="outline" disabled={adjusting}>调整后续路线</Button></form></TabsContent>
  <TabsContent value="directory">{[...new Set(route.topics.map(t=>t.theme))].map(theme=><section key={theme}><h3>{theme}</h3>{route.topics.filter(t=>t.theme===theme).map(station)}</section>)}</TabsContent></Tabs>}
- {current==='overview'?<><Overview id={id} modelVersion={modelVersion}/><DiagramView id={id} open={open}/></>:<article className="my-5"><h2>{topic?.title}</h2><p className="whitespace-pre-wrap">{lesson?.text??'Pi 正在准备这节课…'}</p>{lesson?.excerpts.map((x,i)=><div key={i}><Citation refValue={x.ref} open={open}/><pre className="overflow-auto rounded-md bg-muted p-3">{x.code}</pre></div>)}</article>}
+ {current==='overview'?<><Overview id={id} modelVersion={modelVersion}/><DiagramView id={id} open={open}/></>:<article className="my-5"><h2>{topic?.title}</h2><p className="whitespace-pre-wrap">{lesson?.text??'Pi 正在准备这节课…'}</p>{lesson?.excerpts.map((x,i)=><div key={i}><Citation refValue={x.ref} open={open}/><pre className="overflow-auto rounded-md bg-muted p-3">{x.code}</pre></div>)}{lesson&&<Flow key={current} id={id} topic={current} open={open}/>}</article>}
  {error&&<div role="alert">{error} <Button variant="link" onClick={()=>current==='overview'?setAttempt(v=>v+1):void visit(current)}>重试</Button></div>}</section>
 }

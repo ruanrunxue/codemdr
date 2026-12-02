@@ -8,3 +8,14 @@ test('从浏览器选择 Pi 模型并阅读当前仓库的初步概览',async({s
   await studio.importRepo()
   await expect(page.getByText(/Reader 帮助开发者读取文件/)).toBeVisible()
 })
+
+test('仓库问答提供可打开的当前提交引用并可在重启后继续',async({studio,page})=>{
+  await studio.open();await studio.selectModel();await studio.importRepo()
+  await expect(page.getByText(/索引就绪/)).toBeVisible()
+  await page.getByLabel('仓库问题').fill('何时会跳过文件？')
+  await page.getByRole('button',{name:'提交仓库问题'}).click()
+  await page.getByRole('button',{name:'reader.ts:2',exact:true}).first().click()
+  await expect(page.locator('[aria-current="location"]')).toContainText("return 'skip'")
+  await studio.restart();await studio.open();await page.getByRole('button',{name:/reader · one/}).click()
+  await expect(page.getByText('何时会跳过文件？',{exact:true})).toBeVisible()
+})

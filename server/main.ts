@@ -1,3 +1,5 @@
+import {grounding} from '../packages/teaching/grounding.ts'
+import {questionRoutes} from './questions.ts'
 import {indexing} from '../packages/workspace/indexing.ts'
 import {teachingModel} from '../packages/teaching/model.ts'
 import {modelRoutes} from './model-routes.ts'
@@ -23,6 +25,8 @@ app.addHook('onRequest',async (request,reply)=>{
 app.setErrorHandler((error: Error,_req,reply)=>reply.code(400).send({message:error.message}))
 const indexes=indexing(home,records)
 const teacher=teachingModel(home,records)
+const ground=grounding(teacher,indexes)
+questionRoutes(app,ground,records)
 modelRoutes(app,teacher,records)
 app.get('/api/config',async()=>({root:join(homedir(),'codemdr-workspace')}))
 app.get('/api/repos',async()=>records.all())
@@ -51,7 +55,8 @@ app.get<{Params:{id:string},Querystring:{path:string}}>('/api/repos/:id/source',
 app.get<{Params:{id:string}}>('/api/repos/:id/index',async req=>indexes.ensure(records.get(req.params.id)))
 app.post<{Params:{id:string}}>('/api/repos/:id/index',async req=>indexes.ensure(records.get(req.params.id),true))
 await app.register(staticFiles,{root:fileURLToPath(new URL('../dist',import.meta.url))})
-app.addHook('onClose',async()=>{await indexes.close();records.close()})
-process.on('SIGTERM',()=>void app.close())
-process.on('SIGINT',()=>void app.close())
+app.addHook('onClose',async()=>{await ground.close();await indexes.close();records.close()})
+async function shutdown(){await app.close();process.exit(0)}
+process.once('SIGTERM',()=>void shutdown())
+process.once('SIGINT',()=>void shutdown())
 console.log(await app.listen({port:Number(process.env.PORT ?? 4173),host:'127.0.0.1'}))

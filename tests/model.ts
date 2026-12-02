@@ -7,7 +7,7 @@ export async function fixtureModel(root:string) {
   const server=createServer(async(req,res)=>{
     let body='';for await(const chunk of req) body+=chunk
     const data=JSON.parse(body)
-    const prompt=String(data.messages.filter((m:{role:string})=>m.role==='user').at(-1)?.content)
+    const prompt=JSON.stringify(data.messages.filter((m:{role:string})=>m.role==='user').at(-1)?.content)
     const answer=teachingReply(prompt)
     res.writeHead(200,{'Content-Type':'text/event-stream'})
     for(const choice of [{delta:{role:'assistant',content:answer},finish_reason:null},{delta:{},finish_reason:'stop'}]) {
@@ -21,5 +21,6 @@ export async function fixtureModel(root:string) {
   return ()=>server.close()
 }
 function teachingReply(prompt:string){
+  if(prompt.includes('TASK=ANSWER')) return JSON.stringify({text:'隐藏文件会跳过，其他文件会读取。',refs:[{path:'reader.ts',line:2,end:2}]})
   return 'Reader 帮助开发者读取文件，典型用法是检查文件是否隐藏。'
 }

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 export { expect }
-type Studio = { importRepo():Promise<void>; workspace: string; root: string; url: string; address: string; open(): Promise<void>; restart(): Promise<void>; git(cwd: string, ...args: string[]): string }
+type Studio = { selectModel():Promise<void>; importRepo():Promise<void>; workspace: string; root: string; url: string; address: string; open(): Promise<void>; restart(): Promise<void>; git(cwd: string, ...args: string[]): string }
 export const test = base.extend<{studio: Studio}>({
   studio: async ({page}, use) => {
     const root = await mkdtemp(join(tmpdir(), 'codemdr-test-'))
@@ -25,7 +25,12 @@ export const test = base.extend<{studio: Studio}>({
     let child: ChildProcess | undefined
     const stop = async () => { if (child && child.exitCode === null && !child.signalCode) { const closed = once(child,'close'); child.kill(); await closed } }
     const studio: Studio = { root, workspace: join(root,'workspace'), url, git, address:'',
-      importRepo:async()=>{
+      selectModel:async()=>{
+        await page.getByRole('button',{name:'教学模型',exact:true}).click()
+        await page.getByLabel('可用模型').selectOption({label:'fixture / reader'})
+        await page.getByRole('button',{name:'使用此模型'}).click()
+        await expect(page.getByRole('dialog')).toBeHidden()
+      },importRepo:async()=>{
         await page.getByLabel('仓库链接').fill(url);await page.getByLabel('工作区目录').fill(studio.workspace)
         await page.getByRole('button',{name:'预览下载位置'}).click();await page.getByRole('button',{name:'确认下载'}).click()
         await expect(page.getByRole('heading',{name:'reader',exact:true})).toBeVisible()

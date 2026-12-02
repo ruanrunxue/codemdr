@@ -145,6 +145,7 @@ test('实际 Git 行号、网页跳转和大于 2 MiB 的源码使用相同边�
   expect(await verified(repo, { path: 'large.ts', line: count })).toBe(true)
   await studio.open()
   await studio.importRepo()
+  await page.getByRole('button', { name: '浏览源码' }).click()
   await page.getByRole('button', { name: 'large.ts', exact: true }).click()
   const jump = page.getByLabel('跳转到行')
   await expect(jump).toHaveAttribute('max', String(count))

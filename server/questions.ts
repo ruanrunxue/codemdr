@@ -10,6 +10,7 @@ export type Turn = {
   text: string
   refs: Ref[]
   uncertain: boolean
+  nodeId?: string
   nodeTitle?: string
 }
 export function questionRoutes(app: FastifyInstance, ground: Grounding, records: Records) {
@@ -57,12 +58,17 @@ export function questionRoutes(app: FastifyInstance, ground: Grounding, records:
             step: step?.node === node?.id ? step : undefined,
           })
         : ''
+      const contextHistory = node
+        ? history.filter((turn) =>
+            turn.nodeId ? turn.nodeId === node.id : turn.nodeTitle === node.title,
+          )
+        : history
       const data = await ground.ask(
         repo,
         'TASK=ANSWER\n回答问题，给出支撑答案的源码行。当前知识点与所选步骤：' +
           scope +
           '\n历史对话：' +
-          JSON.stringify(history.slice(-8)) +
+          JSON.stringify(contextHistory.slice(-8)) +
           '\n本次问题：' +
           question,
         schema,
@@ -72,6 +78,7 @@ export function questionRoutes(app: FastifyInstance, ground: Grounding, records:
       for (const ref of data.refs) if (await verified(repo, ref)) refs.push(ref)
       const turn = {
         question,
+        nodeId: node?.id,
         nodeTitle: node?.title,
         text: data.text,
         refs,

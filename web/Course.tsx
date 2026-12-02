@@ -1,168 +1,184 @@
-import { Flow } from './Flow.tsx'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, CornerDownLeft, ListOrdered, BookOpen } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { Field, FieldLabel } from '@/components/ui/field'
-import React, { useEffect, useRef, useState } from 'react'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { api } from './api.ts'
-import { Overview } from './Overview.tsx'
-import { DiagramView } from './DiagramView.tsx'
-import { Citation, Questions } from './Questions.tsx'
 import type { Topic, Route, Progress, Lesson } from '../server/courses.ts'
+import { Citation } from './Citation.tsx'
 import type { Location } from './Source.tsx'
-export function Course({
+
+export function useCourse(id: string | undefined, ready: boolean, modelVersion: number) {
+  const [route, setRoute] = useState<Route>()
+  const [visited, setVisited] = useState<string[]>([])
+  const [current, setCurrent] = useState('overview')
+  const [lesson, setLesson] = useState<Lesson>()
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const seq = useRef(0)
+  const base = 'repos/' + id
+  const visit = useCallback(
+    async (topic: string) => {
+      const token = ++seq.current
+      setCurrent(topic)
+      setLesson(undefined)
+      setError('')
+      try {
+        const result = await api<Lesson>(base + '/lessons/' + topic, {})
+        if (token === seq.current) {
+          setLesson(result)
+          setVisited((old) => (old.includes(topic) ? old : [...old, topic]))
+        }
+      } catch (e) {
+        if (token === seq.current) setError(String(e))
+      }
+    },
+    [base],
+  )
+  useEffect(() => {
+    if (!id || !ready) return
+    let active = true
+    const token = seq.current
+    api<{ route: Route; progress: Progress }>(base + '/route', {})
+      .then((v) => {
+        if (!active) return
+        setRoute(v.route)
+        setVisited(v.progress.visited)
+        setError('')
+        if (token === seq.current && v.progress.current !== 'overview')
+          void visit(v.progress.current)
+      })
+      .catch((e) => {
+        if (active) setError(String(e))
+      })
+    return () => {
+      active = false
+    }
+  }, [id, ready, base, modelVersion, attempt, visit])
+  return {
+    route,
+    setRoute,
+    current,
+    topic: route?.topics.find((t) => t.id === current),
+    lesson,
+    error,
+    visited,
+    visit,
+    retry: () => (current === 'overview' ? setAttempt((n) => n + 1) : void visit(current)),
+  }
+}
+
+export function CourseNav({
   id,
-  modelVersion,
-  ready,
+  course,
+  choose,
   open,
 }: {
   id: string
-  modelVersion: number
-  ready: boolean
+  course: ReturnType<typeof useCourse>
+  choose: (id: string) => void
   open: (l: Location) => void
 }) {
-  const [route, setRoute] = useState<Route>(),
-    [current, setCurrent] = useState('overview'),
-    [lesson, setLesson] = useState<Lesson>(),
-    [error, setError] = useState(''),
-    [attempt, setAttempt] = useState(0)
-  const [goal, setGoal] = useState(''),
-    [adjusting, setAdjusting] = useState(false)
-  const [context, setContext] = useState<{ node: string; step: number }>()
-  const onFocus = (node: string, step: number) => setContext({ node, step })
-  const seq = useRef(0),
-    base = 'repos/' + id
-  async function visit(topic: string) {
-    const token = ++seq.current
-    setCurrent(topic)
-    setContext(undefined)
-    setLesson(undefined)
-    setError('')
-    try {
-      const v = await api<Lesson>(base + '/lessons/' + topic, {})
-      if (seq.current === token) setLesson(v)
-    } catch (e) {
-      if (seq.current === token) setError(String(e))
-    }
-  }
-  useEffect(() => {
-    let active = true
-    if (ready)
-      api<{ route: Route; progress: Progress }>(base + '/route', {})
-        .then((v) => {
-          if (active) {
-            setRoute(v.route)
-            setError('')
-            if (v.progress.current !== 'overview') void visit(v.progress.current)
-          }
-        })
-        .catch((e) => active && setError(String(e)))
-    return () => {
-      active = false
-      seq.current++
-    }
-  }, [base, ready, modelVersion, attempt])
-  const topic = route?.topics.find((t) => t.id === current)
-  function station(t: Topic) {
+  const { route } = course
+  const [goal, setGoal] = useState('')
+  const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  if (!route) return null
+  function station(t: Topic, index?: number) {
     return (
-      <div key={t.id} className="border-l-2 pl-3">
-        <Button variant={current === t.id ? 'secondary' : 'ghost'} onClick={() => void visit(t.id)}>
-          {t.title}
+      <div className="station" data-active={t.id === course.current} key={t.id}>
+        <Button variant="ghost" aria-label={t.title} title={t.reason} onClick={() => choose(t.id)}>
+          {typeof index === 'number' && (
+            <span className="station-number">{String(index + 1).padStart(2, '0')}</span>
+          )}
+          <span>{t.title}</span>
+          {course.visited.includes(t.id) && <Check aria-label="已读" />}
         </Button>
-        <p className="text-sm text-muted-foreground">
-          {t.reason} {t.ref && <Citation refValue={t.ref} open={open} />}
-        </p>
+        {(course.route?.goal || (t.id === course.current && t.ref)) && (
+          <div className="station-reason">
+            {t.reason} {t.ref && <Citation refValue={t.ref} open={open} />}
+          </div>
+        )}
       </div>
     )
   }
   return (
-    <section>
-      {route && (
-        <Tabs defaultValue="route" className="my-5">
-          <TabsList>
-            <TabsTrigger value="route">学习路线</TabsTrigger>
-            <TabsTrigger value="directory">知识目录</TabsTrigger>
-          </TabsList>
-          <TabsContent value="route">
-            <ol className="grid gap-2">
-              {route.order.map((key) => {
-                const t = route.topics.find((v) => v.id === key)!
-                return <li key={key}>{station(t)}</li>
-              })}
-            </ol>
-            {route.goal && <p>当前目标 · {route.goal}</p>}
-            <form
-              className="my-3 flex flex-wrap items-end gap-3"
-              onSubmit={async (e) => {
-                e.preventDefault()
-                setAdjusting(true)
-                setError('')
-                try {
-                  setRoute(await api<Route>(base + '/route/goal', { goal }))
-                  setGoal('')
-                } catch (e) {
-                  setError(String(e))
-                } finally {
-                  setAdjusting(false)
-                }
-              }}
-            >
-              <Field className="max-w-sm">
-                <FieldLabel htmlFor="new-goal">新的学习目标</FieldLabel>
-                <Input
-                  required
-                  id="new-goal"
-                  value={goal}
-                  onChange={(e) => setGoal(e.target.value)}
-                />
-              </Field>
-              <Button variant="outline" disabled={adjusting}>
-                调整后续路线
-              </Button>
-            </form>
-          </TabsContent>
-          <TabsContent value="directory">
-            {[...new Set(route.topics.map((t) => t.theme))].map((theme) => (
-              <section key={theme}>
-                <h3>{theme}</h3>
-                {route.topics.filter((t) => t.theme === theme).map(station)}
-              </section>
-            ))}
-          </TabsContent>
-        </Tabs>
-      )}
-      {current === 'overview' ? (
-        <>
-          <Overview id={id} modelVersion={modelVersion} />
-          <DiagramView onFocus={onFocus} id={id} open={open} />
-        </>
-      ) : (
-        <article className="my-5">
-          <h2>{topic?.title}</h2>
-          <p className="whitespace-pre-wrap">{lesson?.text ?? 'Pi 正在准备这节课…'}</p>
-          {lesson?.excerpts.map((x, i) => (
-            <div key={i}>
-              <Citation refValue={x.ref} open={open} />
-              <pre className="overflow-auto rounded-md bg-muted p-3">{x.code}</pre>
-            </div>
+    <Tabs defaultValue="route" className="course-nav">
+      <TabsList>
+        <TabsTrigger value="route">
+          <ListOrdered />
+          学习路线
+        </TabsTrigger>
+        <TabsTrigger value="directory">
+          <BookOpen />
+          知识目录
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="route">
+        <ol>
+          {route.order.map((id, i) => (
+            <li key={id}>
+              {station(
+                route.topics.find((t) => t.id === id)!,
+                i,
+              )}
+            </li>
           ))}
-          {lesson && <Flow onFocus={onFocus} key={current} id={id} topic={current} open={open} />}
-        </article>
-      )}
-      <Questions key={current} id={id} topic={current} open={open} {...context} />
-      {error && (
-        <div role="alert">
-          {error}{' '}
-          <Button
-            variant="link"
-            onClick={() =>
-              current === 'overview' ? setAttempt((v) => v + 1) : void visit(current)
-            }
+        </ol>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="goal-button"
+          onClick={() => setEditing(!editing)}
+        >
+          {route.goal || '调整学习目标'}
+        </Button>
+        {editing && (
+          <form
+            className="goal-form"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setSaving(true)
+              setError('')
+              try {
+                course.setRoute(await api<Route>('repos/' + id + '/route/goal', { goal }))
+                setGoal('')
+                setEditing(false)
+              } catch (e) {
+                setError(String(e))
+              } finally {
+                setSaving(false)
+              }
+            }}
           >
-            重试
-          </Button>
-        </div>
-      )}
-    </section>
+            <Input
+              aria-label="新的学习目标"
+              value={goal}
+              onChange={(e) => setGoal(e.target.value)}
+              placeholder="新的学习目标"
+              required
+            />
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label="调整后续路线"
+              disabled={saving || !goal.trim()}
+            >
+              <CornerDownLeft />
+            </Button>
+          </form>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </TabsContent>
+      <TabsContent value="directory">
+        {[...new Set(route.topics.map((t) => t.theme))].map((theme) => (
+          <div key={theme}>
+            <h3>{theme}</h3>
+            {route.topics.filter((t) => t.theme === theme).map((t) => station(t))}
+          </div>
+        ))}
+      </TabsContent>
+    </Tabs>
   )
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -24,9 +25,16 @@ type Login = {
   secret?: boolean
   options?: { id: string; label: string }[]
 }
-export function Models({ changed }: { changed: () => void }) {
-  const [open, setOpen] = useState(false),
-    [choices, setChoices] = useState<Choices>(),
+export function Models({
+  changed,
+  open,
+  setOpen,
+}: {
+  changed: () => void
+  open: boolean
+  setOpen: (value: boolean) => void
+}) {
+  const [choices, setChoices] = useState<Choices>(),
     [selected, setSelected] = useState(''),
     [provider, setProvider] = useState('openai-codex:oauth'),
     [login, setLogin] = useState<Login | null>(null),
@@ -38,7 +46,7 @@ export function Models({ changed }: { changed: () => void }) {
       setSelected(JSON.stringify(data.selected ?? data.available[0]) || '')
     })
   useEffect(() => {
-    if (open) refresh().catch((e) => setError(String(e)))
+    refresh().catch((e) => setError(String(e)))
   }, [open])
   useEffect(() => {
     if (!open || login?.status !== 'pending') return
@@ -64,11 +72,11 @@ export function Models({ changed }: { changed: () => void }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="ml-auto">
-          教学模型
+        <Button variant="ghost" className="model-picker" aria-label="教学模型" title="选择教学模型">
+          {choices?.selected?.id ?? 'codemdr'} <ChevronDown />
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>教学模型</DialogTitle>
           <DialogDescription>通过 Pi 登录，模型配置可用于所有工作区。</DialogDescription>

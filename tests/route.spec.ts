@@ -19,6 +19,7 @@ test('新目标重排后续路线并保留已学知识点', async ({ studio, pag
   await studio.selectModel()
   await studio.importRepo()
   await page.getByRole('button', { name: '为何跳过文件？', exact: true }).click()
+  await page.getByRole('button', { name: '调整学习目标' }).click()
   await page.getByLabel('新的学习目标').fill('优先学习返回结果')
   await page.getByRole('button', { name: '调整后续路线' }).click()
   await expect(page.getByText('先看返回值对应的分支。', { exact: false }).first()).toBeVisible()

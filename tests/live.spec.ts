@@ -27,6 +27,7 @@ async function acceptBranchLesson(studio: Studio, page: Page, model: string) {
     .getByRole('button')
     .first()
   await station.click({ timeout: 180_000 })
+  await page.getByRole('button', { name: '展开流程图' }).click({ timeout: 180_000 })
   await page.getByRole('button', { name: '下一步', exact: true }).click({ timeout: 300_000 })
   const download = page.getByRole('link', { name: '下载 draw.io 图' })
   await expect(download).toBeVisible({ timeout: 180_000 })
@@ -74,13 +75,13 @@ async function acceptBranchLesson(studio: Studio, page: Page, model: string) {
   ).toBe(true)
   const question =
     '请用两行分别写出 hidden=true => 返回值 和 hidden=false => 返回值，用实际字符串替换返回值。分别引用两个 return 语句的准确起始行。'
-  await page.getByLabel('知识点问题').fill(question)
+  await page.getByRole('textbox', { name: '知识点问题', exact: true }).fill(question)
   await page.getByRole('button', { name: '提交知识点问题' }).click()
   const answer = page
     .getByRole('article')
     .filter({ has: page.getByText(question, { exact: true }) })
     .last()
-  const body = answer.locator('p.whitespace-pre-wrap')
+  const body = answer.locator('.prose')
   await expect(body).toBeVisible({ timeout: 180_000 })
   const text = (await body.innerText()).replace(/[`*'"]/g, '')
   const mappings = [

@@ -65,9 +65,9 @@ export const test = base.extend<{ studio: Studio; liveModel: boolean }>({
       },
       importRepo: async () => {
         await page.getByLabel('仓库链接').fill(url)
-        await page.getByLabel('工作区目录').fill(studio.workspace)
         await page.getByRole('button', { name: '预览下载位置' }).click()
-        await page.getByRole('button', { name: '确认下载' }).click()
+        await page.getByLabel('工作区目录').fill(studio.workspace)
+        await page.getByRole('button', { name: /确认下载|打开已有仓库/ }).click()
         await expect(page.getByRole('heading', { name: 'reader', exact: true })).toBeVisible()
       },
       open: async () => {

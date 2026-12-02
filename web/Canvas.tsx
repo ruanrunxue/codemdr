@@ -1,134 +1,91 @@
 import React, { useEffect, useRef, useState } from 'react'
-import {
-  Tldraw,
-  DEFAULT_THEME,
-  createShapeId,
-  toRichText,
-  type Editor,
-  type TLEventInfo,
-} from 'tldraw'
-import dagre from '@dagrejs/dagre'
-import { getAssetUrls } from '@tldraw/assets/selfHosted.js'
-import 'tldraw/tldraw.css'
+import { Button } from '@/components/ui/button'
 import type { Diagram } from '../packages/teaching/diagrams.ts'
-const assets = getAssetUrls({ baseUrl: '/drawing-assets/' })
-// Canvas overlays paint pixels directly and cannot resolve CSS variables on their own.
-function shadcnCanvasThemes() {
-  const styles = getComputedStyle(document.documentElement)
-  const token = (name: string) => styles.getPropertyValue('--' + name).trim()
-  const palette = {
-    ...DEFAULT_THEME.colors.light,
-    text: token('foreground'),
-    background: token('background'),
-    solid: token('card'),
-    selectionStroke: token('primary'),
-    selectionFill: token('background'),
-    selectedContrast: token('primary-foreground'),
-    brushStroke: token('ring'),
-    brushFill: token('muted'),
-    black: {
-      ...DEFAULT_THEME.colors.light.black,
-      solid: token('foreground'),
-      semi: token('muted'),
-      fill: token('muted'),
-    },
-  }
-  return { default: { ...DEFAULT_THEME, colors: { light: palette, dark: palette } } }
+import { drawioCellId } from '../packages/teaching/drawio-id.ts'
+
+type ViewerWindow = Window & {
+  openLessonDiagram: (
+    xml: string,
+    onSelect: (id: string) => void,
+    color: string,
+  ) => (id: string) => void
 }
+
 export default function Canvas({
+  url,
   graph,
   focus,
   choose,
 }: {
+  url: string
   graph: Diagram
   focus?: string
   choose: (id: string) => void
 }) {
-  const [themes] = useState(shadcnCanvasThemes)
-  const [editor, setEditor] = useState<Editor>()
-  const action = useRef(choose)
-  action.current = choose
+  const [xml, setXml] = useState('')
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const focusCell = useRef<((id: string) => void) | undefined>(undefined)
+  const latest = useRef({ choose, focus })
+  latest.current = { choose, focus }
+
   useEffect(() => {
-    if (!editor || !focus) return
-    const index = graph.nodes.findIndex((n) => n.id === focus)
-    const bounds = editor.getShapePageBounds(createShapeId('node-' + index))
-    if (bounds) {
-      editor.select(createShapeId('node-' + index))
-      editor.zoomToBounds(bounds, { targetZoom: 1, animation: { duration: 180 } })
+    const controller = new AbortController()
+    setXml('')
+    setError('')
+    focusCell.current = undefined
+    async function load() {
+      const response = await fetch(url, { signal: controller.signal })
+      if (!response.ok) throw Error((await response.json()).message || '图形生成失败')
+      const text = await response.text()
+      if (!controller.signal.aborted) setXml(text)
     }
-  }, [editor, focus, graph])
+    load().catch((e) => {
+      if (!controller.signal.aborted) setError(String(e))
+    })
+    return () => controller.abort()
+  }, [url, attempt])
+  useEffect(() => {
+    if (focus) focusCell.current?.(drawioCellId(focus))
+  }, [focus])
+  if (error)
+    return (
+      <div role="alert">
+        {error}{' '}
+        <Button variant="outline" onClick={() => setAttempt(attempt + 1)}>
+          重试绘图
+        </Button>
+      </div>
+    )
+  if (!xml) return <p role="status">正在用 draw.io 绘图…</p>
   return (
-    <div
-      className="diagram relative h-80 overflow-hidden rounded-md border"
-      aria-label="源码关系画布"
-    >
-      <Tldraw
-        themes={themes}
-        hideUi
-        assetUrls={assets}
-        licenseKey={import.meta.env.VITE_TLDRAW_LICENSE_KEY}
-        onMount={(ed) => {
-          const g = new dagre.graphlib.Graph({ multigraph: true })
-            .setGraph({ rankdir: 'LR', nodesep: 60, ranksep: 130 })
-            .setDefaultEdgeLabel(() => ({}))
-          for (const n of graph.nodes) g.setNode(n.id, { width: 190, height: 86 })
-          graph.edges.forEach((edge, i) => g.setEdge(edge.from, edge.to, {}, String(i)))
-          dagre.layout(g)
-          graph.edges.forEach((edge, i) => {
-            const pts = g.edge({ v: edge.from, w: edge.to, name: String(i) }).points,
-              first = pts[0],
-              last = pts.at(-1)!
-            ed.createShape({
-              id: createShapeId('edge-' + i),
-              type: 'arrow',
-              x: first.x,
-              y: first.y,
-              props: {
-                start: { x: 0, y: 0 },
-                end: { x: last.x - first.x, y: last.y - first.y },
-                arrowheadEnd: 'arrow',
-                richText: toRichText(edge.label + (edge.uncertain ? '（待确认）' : '')),
-                size: 's',
-                dash: edge.uncertain ? 'dashed' : 'solid',
+    <div className="flex flex-col items-start gap-1">
+      <iframe
+        title="源码关系画布"
+        className="h-80 w-full rounded-md border"
+        src="/drawio/viewer.html"
+        onLoad={(event) => {
+          try {
+            const viewer = event.currentTarget.contentWindow as ViewerWindow
+            focusCell.current = viewer.openLessonDiagram(
+              xml,
+              (id) => {
+                const node = graph.nodes.find((n) => drawioCellId(n.id) === id)
+                if (node) latest.current.choose(node.id)
               },
-            })
-          })
-          graph.nodes.forEach((n, i) => {
-            const pos = g.node(n.id)
-            ed.createShape({
-              id: createShapeId('node-' + i),
-              type: 'geo',
-              x: pos.x - 95,
-              y: pos.y - 43,
-              props: {
-                geo: 'rectangle',
-                w: 190,
-                h: 86,
-                richText: toRichText(n.title),
-                size: 's',
-                font: 'sans',
-                color: 'black',
-                fill: 'semi',
-                dash: 'solid',
-              },
-            })
-          })
-          ed.zoomToFit({ animation: { duration: 0 } })
-          ed.updateInstanceState({ isReadonly: true })
-          setEditor(ed)
-          function pointer(event: TLEventInfo) {
-            if (event.type === 'pointer' && event.name === 'pointer_up') {
-              const shape = ed.getShapeAtPoint(ed.inputs.getCurrentPagePoint(), { hitInside: true })
-              const node = graph.nodes.find((_, i) => shape?.id === createShapeId('node-' + i))
-              if (node) action.current(node.id)
-            }
-          }
-          ed.on('event', pointer)
-          return () => {
-            ed.off('event', pointer)
+              getComputedStyle(document.body).color,
+            )
+            if (latest.current.focus) focusCell.current(drawioCellId(latest.current.focus))
+          } catch (e) {
+            setError('draw.io 画布加载失败。' + String(e))
           }
         }}
       />
+      <Button asChild variant="link" size="sm">
+        <a href={url} download="课程图.drawio">
+          下载 draw.io 图
+        </a>
+      </Button>
     </div>
   )
 }

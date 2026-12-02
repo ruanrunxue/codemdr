@@ -17,7 +17,9 @@ npm start
 
 从仓库的项目概览开始，查看模块图，再从知识目录或学习路线打开具体知识点。流程图中的节点、课程引用和问答引用都可打开当前提交的源码行。重启后，在工作区侧栏选择已有仓库即可续学。
 
-界面采用 shadcn/ui 的 New York 组件和 Neutral 配色。流程画布使用 tldraw 和本地静态资源；持有 tldraw 许可密钥时，可用 `VITE_TLDRAW_LICENSE_KEY` 在构建时配置。
+界面采用 shadcn/ui 的 New York 组件和 Neutral 配色。项目概览图和源码流程图均由 draw.io 官方 MCP 在本地绘制。第一次构建会从 GitHub 和 npm 下载固定版本的 MCP 服务、浏览器查看器及其依赖。打开已有课程时会复用 SQLite 中的节点、源码引用和追问。点击「下载 draw.io 图」可在 draw.io 编辑器中继续编辑。[官方 MCP App Server](https://github.com/jgraph/drawio-mcp/tree/b7941af5541ba45edb72d6db164302294bf6cb40/mcp-app-server)
+
+![在源码流程图中选中「跳过文件」，查看分支条件和对应源码行](docs/images/source-flow.png)
 
 ## 核对教学效果
 

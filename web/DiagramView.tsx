@@ -50,7 +50,12 @@ export function DiagramView({
       ) : (
         <>
           <Suspense fallback={<p>正在打开画布…</p>}>
-            <Canvas graph={graph} focus={focus} choose={choose} />
+            <Canvas
+              url={'/api/repos/' + id + '/diagrams/overview'}
+              graph={graph}
+              focus={focus}
+              choose={choose}
+            />
           </Suspense>
           <div className="my-2 flex flex-wrap gap-2">
             {graph.nodes.map((n) => (

@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { openRecords } from '../packages/learning-records/index.ts'
 import { test, expect } from './fixture.ts'
 test('从浏览器选择 Pi 模型并阅读当前仓库的初步概览', async ({ studio, page }) => {
   await studio.open()
@@ -30,8 +33,17 @@ test('概览用可交互的模块图连接源码并提供可选自测', async ({
   await studio.selectModel()
   await studio.importRepo()
   await page.getByRole('button', { name: '查看模块图' }).click()
-  await expect(page.locator('.tl-container')).toBeVisible({ timeout: 15000 })
-  await page.getByRole('button', { name: '文件读取模块', exact: true }).click()
+  await expect(
+    page
+      .frameLocator('iframe[title="源码关系画布"]')
+      .getByText('文件读取模块', { exact: true })
+      .first(),
+  ).toBeVisible({ timeout: 15000 })
+  await page
+    .frameLocator('iframe[title="源码关系画布"]')
+    .getByText('文件读取模块', { exact: true })
+    .first()
+    .click()
   await expect(page.locator('[aria-current="location"]')).toContainText('function read')
   await page.getByRole('button', { name: '概览自测' }).click()
   await expect(page.getByText('哪个模块决定跳过文件？')).toBeVisible()
@@ -70,4 +82,63 @@ test('索引未覆盖的源码可按正文搜索并核对引用', async ({ studi
   const answer = page.getByRole('article').filter({ hasText: '搜索未索引的文件' })
   await answer.getByRole('button', { name: 'reader.unparsed:2' }).click()
   await expect(page.locator('[aria-current="location"]')).toContainText("if (hidden) return 'skip'")
+})
+
+test('已有课程的 30 个节点直接导出为可编辑图，保留待确认的分支', async ({ studio, page }) => {
+  await studio.open()
+  await studio.selectModel()
+  await studio.importRepo()
+  const [{ id }] = await (await page.request.get(studio.address + '/api/repos')).json()
+  const nodes = Array.from({ length: 30 }, (_, i) => ({
+    id: '旧节点:' + i,
+    title: i === 0 ? '读取 f<T>("a|b")' : '模块 ' + i,
+    explanation: '保留的讲解',
+    ref: { path: 'reader.ts', line: 1 },
+  }))
+  const records = openRecords(join(studio.root, 'state'))
+  try {
+    records.write(id, 'architecture', {
+      nodes,
+      edges: nodes.slice(1).map((n, i) => ({
+        from: nodes[i].id,
+        to: n.id,
+        label: i === 0 ? 'a || b' : '调用',
+        uncertain: i === 0,
+      })),
+      steps: [],
+      warnings: [],
+      selfCheck: { question: '入口在哪里？', answer: '第一个模块。' },
+    })
+  } finally {
+    records.close()
+  }
+  await page.getByRole('button', { name: '查看模块图' }).click()
+  const viewer = page.frameLocator('iframe[title="源码关系画布"]')
+  await expect(viewer.getByText(nodes[0].title, { exact: true }).first()).toBeAttached({
+    timeout: 20000,
+  })
+  const link = page.getByRole('link', { name: '下载 draw.io 图' })
+  const downloading = page.waitForEvent('download')
+  await link.click()
+  const file = await downloading
+  expect(file.suggestedFilename()).toMatch(/\.drawio$/)
+  const xml = await readFile((await file.path())!, 'utf8')
+  const result = await page.evaluate((xml) => {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml')
+    const vertices = [...doc.querySelectorAll('mxCell[vertex="1"]')]
+    const edges = [...doc.querySelectorAll('mxCell[edge="1"]')]
+    const branch = edges.find((c) => c.getAttribute('value') === 'a || b（待确认）')
+    return {
+      nodes: vertices.length,
+      edges: edges.length,
+      dashed: branch?.getAttribute('style')?.includes('dashed=1'),
+      target: doc.getElementById(branch?.getAttribute('target') || '')?.getAttribute('value'),
+    }
+  }, xml)
+  expect(result).toEqual({ nodes: 30, edges: 29, dashed: true, target: '模块 1' })
+  await studio.restart()
+  const restored = await page.request.get(
+    studio.address + '/api/repos/' + id + '/diagrams/overview',
+  )
+  expect(await restored.text()).toBe(xml)
 })

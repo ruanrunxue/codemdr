@@ -215,12 +215,3 @@
     font-size: 0.75rem;
   }
 }
-
-.diagram .tl-container {
-  --tl-color-background: var(--background);
-  --tl-color-selected: var(--primary);
-  --tl-color-selected-contrast: var(--primary-foreground);
-  --tl-color-focus: var(--ring);
-  --tl-color-selection-fill: var(--muted);
-  --tl-color-selection-stroke: var(--primary);
-}

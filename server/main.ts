@@ -1,7 +1,7 @@
 import { courseRoutes } from './courses.ts'
-import { diagram } from '../packages/teaching/diagrams.ts'
-import { createRequire } from 'node:module'
-import { dirname } from 'node:path'
+import { diagram, type Diagram } from '../packages/teaching/diagrams.ts'
+import { drawioXml } from '../packages/teaching/drawio.ts'
+import { drawioDirectory } from '../packages/teaching/drawio-paths.ts'
 import { grounding } from '../packages/teaching/grounding.ts'
 import { questionRoutes } from './questions.ts'
 import { indexing } from '../packages/workspace/indexing.ts'
@@ -88,9 +88,20 @@ app.post<{ Params: { id: string } }>('/api/repos/:id/architecture', async (req) 
     ),
   )
 })
+app.get<{ Params: { id: string; topic: string } }>(
+  '/api/repos/:id/diagrams/:topic',
+  async (req, reply) => {
+    const { id, topic } = req.params
+    const key = topic === 'overview' ? 'architecture' : 'flow:' + topic
+    const graph = records.read<Diagram | null>(id, key, null)
+    if (!graph) return reply.code(404).send({ message: '请先打开这节课的图' })
+    const xml = await records.generate(id, 'drawio:v1:' + key, () => drawioXml(graph))
+    return reply.type('application/xml; charset=utf-8').send(xml)
+  },
+)
 await app.register(staticFiles, {
-  root: dirname(createRequire(import.meta.url).resolve('@tldraw/assets/package.json')),
-  prefix: '/drawing-assets/',
+  root: join(drawioDirectory, 'viewer'),
+  prefix: '/drawio-assets/',
   decorateReply: false,
 })
 await app.register(staticFiles, { root: fileURLToPath(new URL('../dist', import.meta.url)) })

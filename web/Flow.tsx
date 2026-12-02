@@ -62,7 +62,12 @@ export function Flow({
     <section className="my-5">
       <h3>源码流程图</h3>
       <Suspense fallback={<p>正在打开画布…</p>}>
-        <Canvas graph={graph} focus={focus} choose={choose} />
+        <Canvas
+          url={'/api/repos/' + id + '/diagrams/' + topic}
+          graph={graph}
+          focus={focus}
+          choose={choose}
+        />
       </Suspense>
       <div className="my-2 flex flex-wrap gap-2">
         {graph.nodes.map((n) => (

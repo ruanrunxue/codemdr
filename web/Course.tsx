@@ -8,13 +8,19 @@ import type { Topic, Route, Progress, Lesson } from '../server/courses.ts'
 import { Citation } from './Citation.tsx'
 import type { Location } from './Source.tsx'
 
-export function useCourse(id: string | undefined, ready: boolean, modelVersion: number) {
+export function useCourse(
+  id: string | undefined,
+  ready: boolean,
+  modelVersion: number,
+  initialTopic?: string,
+) {
   const [route, setRoute] = useState<Route>()
   const [visited, setVisited] = useState<string[]>([])
-  const [current, setCurrent] = useState('overview')
+  const [current, setCurrent] = useState(initialTopic ?? 'overview')
   const [lesson, setLesson] = useState<Lesson>()
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  const requested = useRef(initialTopic)
   const seq = useRef(0)
   const base = 'repos/' + id
   const visit = useCallback(
@@ -45,8 +51,10 @@ export function useCourse(id: string | undefined, ready: boolean, modelVersion: 
         setRoute(v.route)
         setVisited(v.progress.visited)
         setError('')
-        if (token === seq.current && v.progress.current !== 'overview')
-          void visit(v.progress.current)
+        if (token !== seq.current) return
+        const topic = requested.current ?? v.progress.current
+        if (requested.current || topic !== 'overview') void visit(topic)
+        requested.current = undefined
       })
       .catch((e) => {
         if (active) setError(String(e))

@@ -12,6 +12,8 @@ export function Composer({
   action,
   busy = false,
   children,
+  trailing,
+  expanded = false,
 }: {
   label: string
   placeholder: string
@@ -20,6 +22,8 @@ export function Composer({
   submit: () => void
   action: string
   busy?: boolean
+  expanded?: boolean
+  trailing?: React.ReactNode
   children?: React.ReactNode
 }) {
   const composing = useRef(false)
@@ -31,7 +35,7 @@ export function Composer({
         if (!disabled) submit()
       }}
     >
-      <InputGroup className="composer">
+      <InputGroup className="composer" data-expanded={expanded || value.length > 0}>
         <InputGroupTextarea
           aria-label={label}
           placeholder={placeholder}
@@ -58,7 +62,8 @@ export function Composer({
           }}
         />
         <InputGroupAddon align="block-end" className="composer-tools">
-          {children}
+          <div className="composer-leading">{children}</div>
+          <div className="composer-trailing">{trailing}</div>
           <Button
             className="send"
             size="icon"

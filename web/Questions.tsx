@@ -1,22 +1,62 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDown } from 'lucide-react'
+import { ArrowDown, Check, Copy, FileCode2, Plus, Workflow } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/dropdown-menu'
 import { Prose } from './Prose.tsx'
 import { Composer } from './Composer.tsx'
 import { api } from './api.ts'
 import type { Turn } from '../server/questions.ts'
 import type { Location } from './Source.tsx'
 import { Citation } from './Citation.tsx'
+import type { Panel } from './ReadingPanel.tsx'
 import type { Focus } from './DiagramView.tsx'
 export type Scope = 'repo' | 'course' | 'node'
 
 const pending = new Map<string, { question: string; draftKey: string; result: Promise<Turn[]> }>()
+function CopyAnswer({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'done' | 'error'>('idle')
+  useEffect(() => {
+    if (state === 'idle') return
+    const timer = setTimeout(() => setState('idle'), 2000)
+    return () => clearTimeout(timer)
+  }, [state])
+  return (
+    <div className="reply-actions">
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label="复制回答"
+        title="复制回答"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text)
+            setState('done')
+          } catch {
+            setState('error')
+          }
+        }}
+      >
+        {state === 'done' ? <Check /> : <Copy />}
+      </Button>
+      <small role="status">
+        {state === 'done' ? '已复制' : state === 'error' ? '浏览器未允许复制' : ''}
+      </small>
+    </div>
+  )
+}
 export function Conversation({
   id,
   topic,
   scope,
   setScope,
+  showPanel,
+  initialTurn,
   focus,
   open,
   children,
@@ -25,6 +65,8 @@ export function Conversation({
   topic: string
   scope: Scope
   setScope: (s: Scope) => void
+  showPanel: (p: Panel) => void
+  initialTurn?: number
   focus?: Focus
   open: (l: Location) => void
   children: React.ReactNode
@@ -42,6 +84,7 @@ export function Conversation({
   const [reload, setReload] = useState(0)
   const [far, setFar] = useState(false)
   const scroll = useRef<HTMLDivElement>(null)
+  const jump = useRef(initialTurn)
   const follow = useRef(false)
   const generation = useRef(0)
   useEffect(() => {
@@ -78,7 +121,11 @@ export function Conversation({
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
   }
   useLayoutEffect(() => {
-    if (follow.current) bottom()
+    if (jump.current !== undefined && turns[jump.current]) {
+      const message = scroll.current?.querySelectorAll<HTMLElement>('.turn')[jump.current]
+      message?.scrollIntoView({ block: 'center' })
+      jump.current = undefined
+    } else if (follow.current) bottom()
   }, [turns, request])
   async function send() {
     const question = draft.trim()
@@ -144,6 +191,7 @@ export function Conversation({
                 ))}
               </div>
               {t.uncertain && <small>部分依据待确认</small>}
+              <CopyAnswer text={t.text} />
             </article>
           ))}
           {request?.draftKey === draftKey && (
@@ -193,17 +241,36 @@ export function Conversation({
             submit={() => void send()}
             busy={!!request}
             placeholder="询问有关源码的问题"
+            trailing={
+              <NativeSelect
+                aria-label="提问范围"
+                value={scope}
+                size="sm"
+                onChange={(e) => setScope(e.target.value as Scope)}
+              >
+                <NativeSelectOption value="repo">整个仓库</NativeSelectOption>
+                <NativeSelectOption value="course">当前课程</NativeSelectOption>
+                {focus && <NativeSelectOption value="node">{focus.title}</NativeSelectOption>}
+              </NativeSelect>
+            }
           >
-            <NativeSelect
-              aria-label="提问范围"
-              value={scope}
-              size="sm"
-              onChange={(e) => setScope(e.target.value as Scope)}
-            >
-              <NativeSelectOption value="repo">整个仓库</NativeSelectOption>
-              <NativeSelectOption value="course">当前课程</NativeSelectOption>
-              {focus && <NativeSelectOption value="node">{focus.title}</NativeSelectOption>}
-            </NativeSelect>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label="课程工具">
+                  <Plus />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" side="top">
+                <DropdownMenuItem onSelect={() => showPanel('source')}>
+                  <FileCode2 />
+                  查看仓库源码
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => showPanel('diagram')}>
+                  <Workflow />
+                  打开课程图
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </Composer>
         </div>
       </footer>

@@ -3,6 +3,8 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Repository } from '../workspace/index.ts'
 
+export type ChatMatch = { repo: string; topic: string | null; position: number; question: string }
+
 export function openRecords(home: string) {
   mkdirSync(home, { recursive: true, mode: 0o700 })
   const db = new DatabaseSync(join(home, 'learning.sqlite'))
@@ -47,6 +49,34 @@ export function openRecords(home: string) {
     read,
     write,
     generate,
+    keys(repo: string) {
+      return new Set(
+        db
+          .prepare('SELECT key FROM learning WHERE repo=?')
+          .all(repo)
+          .map((row) => String(row.key)),
+      )
+    },
+    searchChats(query: string): ChatMatch[] {
+      const rows = db
+        .prepare(
+          `
+        SELECT l.repo, l.key AS thread, turn.key AS position, turn.value ->> '$.question' AS question
+        FROM learning l JOIN repositories r ON l.repo = r.id, json_each(l.data) turn
+        WHERE (l.key = 'chat' OR l.key LIKE 'chat:%')
+          AND (instr(lower(turn.value ->> '$.question'), lower(?)) > 0
+            OR instr(lower(turn.value ->> '$.text'), lower(?)) > 0)
+        ORDER BY r.rowid DESC, l.rowid DESC, CAST(turn.key AS INTEGER) DESC LIMIT 50
+      `,
+        )
+        .all(query, query)
+      return rows.map((row) => ({
+        repo: String(row.repo),
+        topic: row.thread === 'chat' ? null : String(row.thread).slice(5),
+        position: Number(row.position),
+        question: String(row.question),
+      }))
+    },
     save(repo: Repository): Repository {
       const row = db.prepare('SELECT data FROM repositories WHERE path=?').get(repo.path)
       const previous: Repository | undefined = row && JSON.parse(String(row.data))

@@ -1,3 +1,4 @@
+import { learningLibrary } from './library.ts'
 import { courseRoutes } from './courses.ts'
 import { diagram, savedDiagram } from '../packages/teaching/diagrams.ts'
 import { drawioXml } from '../packages/teaching/drawio.ts'
@@ -33,6 +34,10 @@ courseRoutes(app, ground, records)
 questionRoutes(app, ground, records)
 modelRoutes(app, teacher, records)
 app.get('/api/config', async () => ({ root: join(homedir(), 'codemdr-workspace') }))
+app.get<{ Querystring: { q?: string } }>('/api/search/chats', async (req) =>
+  records.searchChats(String(req.query.q ?? '').trim()),
+)
+app.get('/api/library', async () => learningLibrary(records))
 app.get('/api/repos', async () => records.all())
 const imports = workspaceImports(records)
 app.post<{ Body: ImportRequest }>('/api/preview', async (req) => imports.plan(req.body))

@@ -11,6 +11,7 @@ import { Type } from 'typebox'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { files, source, searchSource, type Repository } from '../workspace/index.ts'
+import { sourceLines } from '../workspace/source-lines.ts'
 import type { Records } from '../learning-records/index.ts'
 
 export type ModelChoice = { provider: string; id: string }
@@ -92,7 +93,7 @@ export function teachingModel(home: string, records: Records) {
         line: Type.Optional(Type.Integer({ minimum: 1 })),
       }),
       async execute(_id, { path, line = 1 }) {
-        const lines = (await source(repo, path)).split('\n').slice(line - 1, line + 118)
+        const lines = sourceLines(await source(repo, path)).slice(line - 1, line + 118)
         return {
           content: [
             {

@@ -16,8 +16,10 @@ export default function Canvas({
   graph,
   focus,
   choose,
+  preview = false,
 }: {
   url: string
+  preview?: boolean
   graph: Diagram
   focus?: string
   choose: (id: string) => void
@@ -61,8 +63,8 @@ export default function Canvas({
   return (
     <div className="flex flex-col items-start gap-1">
       <iframe
-        title="源码关系画布"
-        className="h-80 w-full rounded-md border"
+        title={preview ? '课程图预览' : '源码关系画布'}
+        className={preview ? 'graph-preview' : 'graph-canvas'}
         src="/drawio/viewer.html"
         onLoad={(event) => {
           try {
@@ -73,7 +75,9 @@ export default function Canvas({
                 const node = graph.nodes.find((n) => drawioCellId(n.id) === id)
                 if (node) latest.current.choose(node.id)
               },
-              getComputedStyle(document.body).color,
+              document.documentElement.classList.contains('dark')
+                ? getComputedStyle(document.body).backgroundColor
+                : getComputedStyle(document.body).color,
             )
             if (latest.current.focus) focusCell.current(drawioCellId(latest.current.focus))
           } catch (e) {
@@ -81,11 +85,13 @@ export default function Canvas({
           }
         }}
       />
-      <Button asChild variant="link" size="sm">
-        <a href={url} download="课程图.drawio">
-          下载 draw.io 图
-        </a>
-      </Button>
+      {!preview && (
+        <Button asChild variant="link" size="sm">
+          <a href={url} download="课程图.drawio">
+            下载 draw.io 图
+          </a>
+        </Button>
+      )}
     </div>
   )
 }

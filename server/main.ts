@@ -1,5 +1,5 @@
 import { courseRoutes } from './courses.ts'
-import { diagram, type Diagram } from '../packages/teaching/diagrams.ts'
+import { diagram, savedDiagram } from '../packages/teaching/diagrams.ts'
 import { drawioXml } from '../packages/teaching/drawio.ts'
 import { drawioDirectory } from '../packages/teaching/drawio-paths.ts'
 import { grounding } from '../packages/teaching/grounding.ts'
@@ -9,19 +9,12 @@ import { teachingModel } from '../packages/teaching/model.ts'
 import { modelRoutes } from './model-routes.ts'
 import Fastify from 'fastify'
 import staticFiles from '@fastify/static'
-import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { workspaceImports } from '../packages/workspace/imports.ts'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openRecords } from '../packages/learning-records/index.ts'
-import {
-  preview,
-  download,
-  files,
-  source,
-  type ImportRequest,
-} from '../packages/workspace/index.ts'
+import { files, source, type ImportRequest } from '../packages/workspace/index.ts'
 
 const home = process.env.CODEMDR_HOME || join(homedir(), '.codemdr')
 const records = openRecords(home)
@@ -41,26 +34,10 @@ questionRoutes(app, ground, records)
 modelRoutes(app, teacher, records)
 app.get('/api/config', async () => ({ root: join(homedir(), 'codemdr-workspace') }))
 app.get('/api/repos', async () => records.all())
-function importPlan(input: ImportRequest) {
-  const plan = preview(input)
-  const identity = (url: string) => url.replace(/\/?(?:\.git)?\/?$/, '')
-  const known = records.all()
-  const previous = known.find((r) => r.root === plan.root && identity(r.url) === identity(plan.url))
-  if (previous && existsSync(previous.path)) return { ...plan, path: previous.path, previous }
-  if (previous && !existsSync(previous.path))
-    return { ...plan, path: previous.path, previous: undefined }
-  const suffix = createHash('sha256').update(plan.url).digest('hex').slice(0, 8)
-  let path = plan.path
-  for (let i = 0; existsSync(path) || known.some((r) => r.path === path); i++)
-    path = plan.path + '-' + suffix + (i ? '-' + i : '')
-  return { ...plan, path, previous: undefined }
-}
-app.post<{ Body: ImportRequest }>('/api/preview', async (req) => importPlan(req.body))
+const imports = workspaceImports(records)
+app.post<{ Body: ImportRequest }>('/api/preview', async (req) => imports.plan(req.body))
 app.post<{ Body: ImportRequest }>('/api/import', async (req) => {
-  const { previous, ...plan } = importPlan(req.body)
-  if (plan.path !== req.body.destination) throw Error('请重新确认下载位置')
-  if (previous) return previous
-  const repo = records.save(await download(plan))
+  const repo = await imports.confirm(req.body)
   indexes.ensure(repo)
   return repo
 })
@@ -79,7 +56,7 @@ app.post<{ Params: { id: string } }>('/api/repos/:id/index', async (req) =>
 )
 app.post<{ Params: { id: string } }>('/api/repos/:id/architecture', async (req) => {
   const repo = records.get(req.params.id)
-  return records.generate(repo.id, 'architecture', () =>
+  return savedDiagram(records, ground, repo, 'architecture', () =>
     diagram(
       ground,
       repo,
@@ -93,9 +70,11 @@ app.get<{ Params: { id: string; topic: string } }>(
   async (req, reply) => {
     const { id, topic } = req.params
     const key = topic === 'overview' ? 'architecture' : 'flow:' + topic
-    const graph = records.read<Diagram | null>(id, key, null)
+    const graph = await savedDiagram(records, ground, records.get(id), key)
     if (!graph) return reply.code(404).send({ message: '请先打开这节课的图' })
-    const xml = await records.generate(id, 'drawio:v1:' + key, () => drawioXml(graph))
+    const xml = graph.directionCheckPending
+      ? await drawioXml(graph)
+      : await records.generate(id, 'drawio:v2:' + key, () => drawioXml(graph))
     return reply.type('application/xml; charset=utf-8').send(xml)
   },
 )

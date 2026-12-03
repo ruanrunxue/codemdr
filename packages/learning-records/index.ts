@@ -22,7 +22,12 @@ export function openRecords(home: string) {
       'INSERT INTO learning VALUES(?,?,?) ON CONFLICT(repo,key) DO UPDATE SET data=excluded.data',
     ).run(repo, key, JSON.stringify(data))
   }
-  async function generate<T>(repo: string, key: string, make: () => Promise<T>): Promise<T> {
+  async function generate<T>(
+    repo: string,
+    key: string,
+    make: () => Promise<T>,
+    persist?: (value: T) => boolean,
+  ): Promise<T> {
     const existing = read<T | null>(repo, key, null)
     if (existing !== null) return existing
     const id = JSON.stringify([repo, key])
@@ -30,7 +35,7 @@ export function openRecords(home: string) {
     if (!work) {
       work = make()
         .then((v) => {
-          write(repo, key, v)
+          if (!persist || persist(v)) write(repo, key, v)
           return v
         })
         .finally(() => pending.delete(id))

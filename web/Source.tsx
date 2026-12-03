@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from './api.ts'
 import type { Repository } from '../packages/workspace/index.ts'
+import { sourceLines } from '../packages/workspace/source-lines.ts'
+
+const pageSize = 500
 export type Location = { path: string; line: number }
 export function Source({
   repo,
@@ -17,6 +20,9 @@ export function Source({
     [text, setText] = useState(''),
     [error, setError] = useState(''),
     [line, setLine] = useState('1')
+  const lines = useMemo(() => sourceLines(text), [text])
+  const start =
+    Math.floor((Math.min(location?.line ?? 1, lines.length || 1) - 1) / pageSize) * pageSize
   const path = location?.path
   useEffect(() => {
     let active = true
@@ -81,8 +87,9 @@ export function Source({
                     disabled={!text}
                     aria-label="跳转到行"
                     type="number"
+                    required
                     min="1"
-                    max={text.split('\n').length}
+                    max={lines.length}
                     value={line}
                     onChange={(e) => setLine(e.target.value)}
                   />
@@ -91,10 +98,36 @@ export function Source({
                   </Button>
                 </form>
               </header>
+              {lines.length > pageSize && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={start === 0}
+                    onClick={() => open({ path, line: start - pageSize + 1 })}
+                  >
+                    上一页源码
+                  </Button>
+                  <span>
+                    {start + 1}–{Math.min(start + pageSize, lines.length)} / {lines.length}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={start + pageSize >= lines.length}
+                    onClick={() => open({ path, line: start + pageSize + 1 })}
+                  >
+                    下一页源码
+                  </Button>
+                </div>
+              )}
               <pre>
-                {text.split('\n').map((l, i) => (
-                  <div key={i} aria-current={i + 1 === location?.line ? 'location' : undefined}>
-                    <span>{i + 1}</span>
+                {lines.slice(start, start + pageSize).map((l, i) => (
+                  <div
+                    key={i}
+                    aria-current={start + i + 1 === location?.line ? 'location' : undefined}
+                  >
+                    <span>{start + i + 1}</span>
                     {l}
                   </div>
                 ))}

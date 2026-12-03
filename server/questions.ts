@@ -1,5 +1,5 @@
-import type { Diagram } from '../packages/teaching/diagrams.ts'
-import type { Route, Lesson } from './courses.ts'
+import { savedDiagram } from '../packages/teaching/diagrams.ts'
+import { readLesson, type Route } from './courses.ts'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { Reference, verified, type Grounding, type Ref } from '../packages/teaching/grounding.ts'
@@ -10,6 +10,7 @@ export type Turn = {
   text: string
   refs: Ref[]
   uncertain: boolean
+  nodeId?: string
   nodeTitle?: string
 }
 export function questionRoutes(app: FastifyInstance, ground: Grounding, records: Records) {
@@ -42,14 +43,9 @@ export function questionRoutes(app: FastifyInstance, ground: Grounding, records:
       const history = records.read<Turn[]>(repo.id, key, [])
       const schema = z.object({ text: z.string().min(1), refs: z.array(Reference) })
       const topic = req.query.topic
-      const course = topic ? records.read<Lesson | null>(repo.id, 'lesson:' + topic, null) : null
-      const graph = topic
-        ? records.read<Diagram | null>(
-            repo.id,
-            topic === 'overview' ? 'architecture' : 'flow:' + topic,
-            null,
-          )
-        : null
+      const course = topic ? readLesson(records, repo.id, topic) : null
+      const diagramKey = topic === 'overview' ? 'architecture' : 'flow:' + topic
+      const graph = topic ? await savedDiagram(records, ground, repo, diagramKey) : null
       const node = graph?.nodes.find((n) => n.id === req.body.node)
       const step = graph?.steps?.[Number(req.body.step)]
       const scope = topic
@@ -62,12 +58,17 @@ export function questionRoutes(app: FastifyInstance, ground: Grounding, records:
             step: step?.node === node?.id ? step : undefined,
           })
         : ''
+      const contextHistory = node
+        ? history.filter((turn) =>
+            turn.nodeId ? turn.nodeId === node.id : turn.nodeTitle === node.title,
+          )
+        : history
       const data = await ground.ask(
         repo,
         'TASK=ANSWER\n回答问题，给出支撑答案的源码行。当前知识点与所选步骤：' +
           scope +
           '\n历史对话：' +
-          JSON.stringify(history.slice(-8)) +
+          JSON.stringify(contextHistory.slice(-8)) +
           '\n本次问题：' +
           question,
         schema,
@@ -77,6 +78,7 @@ export function questionRoutes(app: FastifyInstance, ground: Grounding, records:
       for (const ref of data.refs) if (await verified(repo, ref)) refs.push(ref)
       const turn = {
         question,
+        nodeId: node?.id,
         nodeTitle: node?.title,
         text: data.text,
         refs,

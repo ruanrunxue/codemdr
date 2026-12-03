@@ -47,13 +47,13 @@ export function indexing(home: string, records: Records) {
       })
     ).stdout
   }
-  async function build(repo: Repository, rebuild: boolean) {
+  async function build(repo: Repository) {
     const cwd = directory(repo)
     await mkdir(cwd, { recursive: true })
     const total = await materializeIndex(repo, cwd, stopping.signal)
     if (!existsSync(join(cwd, '.codegraph', 'codegraph.db')))
       await cli(cwd, ['init', '--local-only', '--yes'])
-    else if (rebuild) await cli(cwd, ['index', '--force', '--quiet'])
+    else await cli(cwd, ['index', '--force', '--quiet'])
     const stats = JSON.parse(await cli(cwd, ['status', '--json']))
     if (!stats.initialized) throw Error('索引未能初始化')
     const parsed = Object.values(stats.parsedFilesByLanguage ?? {}).reduce<number>(
@@ -88,8 +88,9 @@ export function indexing(home: string, records: Records) {
         repo.id,
         Promise.resolve()
           .then(beforeBuild)
-          .then(() => build(repo, rebuild))
+          .then(() => build(repo))
           .catch((e) => {
+            if (stopping.signal.aborted) return // Resume persisted building jobs on next startup.
             records.write(repo.id, 'index', {
               status: 'error',
               message: '索引不可用，可继续阅读原文。' + String(e.message).slice(0, 300),

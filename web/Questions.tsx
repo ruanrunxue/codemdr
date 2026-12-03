@@ -1,86 +1,212 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
-import { Field, FieldLabel } from '@/components/ui/field'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Prose } from './Prose.tsx'
+import { Composer } from './Composer.tsx'
 import { api } from './api.ts'
 import type { Turn } from '../server/questions.ts'
 import type { Location } from './Source.tsx'
-import type { Ref } from '../packages/teaching/grounding.ts'
-export function Citation({ refValue, open }: { refValue: Ref; open: (l: Location) => void }) {
-  return (
-    <Button size="sm" variant="link" onClick={() => open(refValue)}>
-      {refValue.path}:{refValue.line}
-      {refValue.end && refValue.end !== refValue.line ? '–' + refValue.end : ''}
-    </Button>
-  )
-}
-export function Questions({
+import { Citation } from './Citation.tsx'
+import type { Focus } from './DiagramView.tsx'
+export type Scope = 'repo' | 'course' | 'node'
+
+const pending = new Map<string, { question: string; draftKey: string; result: Promise<Turn[]> }>()
+export function Conversation({
   id,
-  open,
   topic,
-  node,
-  step,
+  scope,
+  setScope,
+  focus,
+  open,
+  children,
 }: {
   id: string
-  topic?: string
-  node?: string
-  step?: number
+  topic: string
+  scope: Scope
+  setScope: (s: Scope) => void
+  focus?: Focus
   open: (l: Location) => void
+  children: React.ReactNode
 }) {
-  const base = 'repos/' + id + '/questions' + (topic ? '?topic=' + encodeURIComponent(topic) : '')
-  const label = topic ? '知识点问题' : '仓库问题'
-  const [turns, setTurns] = useState<Turn[]>([]),
-    [value, setValue] = useState(''),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(false)
+  const base =
+    'repos/' + id + '/questions' + (scope === 'repo' ? '' : '?topic=' + encodeURIComponent(topic))
+  const draftKey = 'codemdr:draft:' + JSON.stringify([base, scope === 'node' ? focus?.node : null])
+  const label = scope === 'repo' ? '仓库问题' : '知识点问题'
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const draft = drafts[draftKey] ?? sessionStorage.getItem(draftKey) ?? ''
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [error, setError] = useState('')
+  const [failed, setFailed] = useState<{ question: string; draftKey: string }>()
+  const [request, setRequest] = useState(pending.get(base))
+  const [reload, setReload] = useState(0)
+  const [far, setFar] = useState(false)
+  const scroll = useRef<HTMLDivElement>(null)
+  const follow = useRef(false)
+  const generation = useRef(0)
   useEffect(() => {
-    let active = true
-    api<Turn[]>(base)
-      .then((v) => active && setTurns(v))
-      .catch((e) => active && setError(String(e)))
+    const token = ++generation.current
+    const work = pending.get(base)
+    setError('')
+    setFailed(undefined)
+    setRequest(work)
+    setTurns([])
+    const history = work?.result ?? api<Turn[]>(base)
+    history
+      .then((v) => {
+        if (generation.current === token) setTurns(v)
+      })
+      .catch((e) => {
+        if (generation.current === token) {
+          setError(String(e))
+          setFailed(work)
+        }
+      })
+      .finally(() => {
+        if (generation.current === token) setRequest(undefined)
+      })
     return () => {
-      active = false
+      generation.current++
     }
-  }, [base])
+  }, [base, reload])
+  function updateDraft(value: string) {
+    if (value) sessionStorage.setItem(draftKey, value)
+    else sessionStorage.removeItem(draftKey)
+    setDrafts((old) => ({ ...old, [draftKey]: value }))
+  }
+  function bottom() {
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
+  }
+  useLayoutEffect(() => {
+    if (follow.current) bottom()
+  }, [turns, request])
+  async function send() {
+    const question = draft.trim()
+    if (!question || pending.has(base)) return
+    const token = ++generation.current
+    const work = {
+      question,
+      draftKey,
+      result: api<Turn[]>(base, {
+        question,
+        ...(scope === 'node' && focus ? { node: focus.node, step: focus.step } : {}),
+      }),
+    }
+    pending.set(base, work)
+    setRequest(work)
+    setError('')
+    setFailed(undefined)
+    updateDraft('')
+    follow.current = true
+    try {
+      const result = await work.result
+      if (generation.current === token) setTurns(result)
+    } catch (e) {
+      if (!sessionStorage.getItem(draftKey)) {
+        sessionStorage.setItem(draftKey, question)
+        setDrafts((old) => ({ ...old, [draftKey]: question }))
+      }
+      if (generation.current === token) {
+        setError(String(e))
+        setFailed(work)
+      }
+    } finally {
+      pending.delete(base)
+      if (generation.current === token) setRequest(undefined)
+    }
+  }
+  const visible =
+    scope === 'node'
+      ? turns.filter((t) => (t.nodeId ? t.nodeId === focus?.node : t.nodeTitle === focus?.title))
+      : turns
   return (
-    <section className="my-6">
-      <h2>{topic ? '知识点追问' : '仓库问答'}</h2>
-      {turns.map((t, i) => (
-        <article key={i} className="my-4 border-l-2 pl-4">
-          {t.nodeTitle && <p className="text-sm text-muted-foreground">{t.nodeTitle}</p>}
-          <strong>{t.question}</strong>
-          <p className="whitespace-pre-wrap">{t.text}</p>
-          {t.refs.map((r, j) => (
-            <Citation key={j} refValue={r} open={open} />
-          ))}
-          {t.uncertain && <span>部分依据待确认</span>}
-        </article>
-      ))}
-      <form
-        className="mt-4 grid gap-3"
-        onSubmit={async (e) => {
-          e.preventDefault()
-          setBusy(true)
-          setError('')
-          try {
-            setTurns(await api<Turn[]>(base, { question: value, node, step }))
-            setValue('')
-          } catch (e) {
-            setError(String(e))
-          } finally {
-            setBusy(false)
-          }
+    <div className="conversation">
+      <div
+        className="transcript"
+        ref={scroll}
+        onScroll={(e) => {
+          const el = e.currentTarget,
+            gap = el.scrollHeight - el.scrollTop - el.clientHeight
+          follow.current = gap < 80
+          setFar(gap > 300)
         }}
       >
-        <Field>
-          <FieldLabel htmlFor={label}>{label}</FieldLabel>
-          <Textarea id={label} required value={value} onChange={(e) => setValue(e.target.value)} />
-        </Field>
-        <Button className="justify-self-start" disabled={busy}>
-          {busy ? '正在查证…' : '提交' + label}
-        </Button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-    </section>
+        <div className="reading-column">
+          {children}
+          {visible.map((t, i) => (
+            <article className="turn" key={i}>
+              <div className="user-message">{t.question}</div>
+              {t.nodeTitle && <small className="node-context">{t.nodeTitle}</small>}
+              <Prose text={t.text} />
+              <div className="citations">
+                {t.refs.map((r, j) => (
+                  <Citation key={j} refValue={r} open={open} />
+                ))}
+              </div>
+              {t.uncertain && <small>部分依据待确认</small>}
+            </article>
+          ))}
+          {request?.draftKey === draftKey && (
+            <article className="turn" aria-busy="true">
+              <div className="user-message">{request.question}</div>
+              <p role="status" className="text-muted-foreground">
+                正在查证源码…
+              </p>
+            </article>
+          )}
+          {error && (!failed || failed.draftKey === draftKey) && (
+            <p role="alert">
+              {error}{' '}
+              {failed ? (
+                draft.trim() === failed.question && (
+                  <Button variant="link" size="sm" onClick={() => void send()}>
+                    重新发送
+                  </Button>
+                )
+              ) : (
+                <Button variant="link" size="sm" onClick={() => setReload((n) => n + 1)}>
+                  重新加载对话
+                </Button>
+              )}
+            </p>
+          )}
+        </div>
+      </div>
+      <footer className="composer-dock">
+        <div className="dock-inner">
+          {far && (
+            <Button
+              className="to-bottom round"
+              size="icon-sm"
+              variant="outline"
+              aria-label="回到最新消息"
+              onClick={bottom}
+            >
+              <ArrowDown />
+            </Button>
+          )}
+          <Composer
+            label={label}
+            action={'提交' + label}
+            value={draft}
+            change={updateDraft}
+            submit={() => void send()}
+            busy={!!request}
+            placeholder="询问有关源码的问题"
+          >
+            <NativeSelect
+              aria-label="提问范围"
+              value={scope}
+              size="sm"
+              onChange={(e) => setScope(e.target.value as Scope)}
+            >
+              <NativeSelectOption value="repo">整个仓库</NativeSelectOption>
+              <NativeSelectOption value="course">当前课程</NativeSelectOption>
+              {focus && <NativeSelectOption value="node">{focus.title}</NativeSelectOption>}
+            </NativeSelect>
+          </Composer>
+        </div>
+      </footer>
+    </div>
   )
 }

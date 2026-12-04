@@ -148,21 +148,60 @@ function teachingReply(prompt: string, instructions: string) {
         {
           title: '工程总览',
           chapters: [
-            { title: '仓库结构', goal: '定位项目说明及实现', sections: ['项目定位'] },
-            { title: '模块边界', goal: '说明决策函数的输入和输出', sections: ['源码组织'] },
+            {
+              title: '仓库结构',
+              goal: '定位项目说明及实现',
+              understandings: [1],
+              objectives: [1],
+              sources: ['README.md'],
+              sections: ['项目定位'],
+            },
+            {
+              title: '模块边界',
+              goal: '说明决策函数的输入和输出',
+              understandings: [1],
+              objectives: [1],
+              sources: ['reader.ts'],
+              sections: ['源码组织'],
+            },
           ],
         },
         {
           title: '文件筛选',
-          chapters: [{ title: '隐藏标记', goal: '解释分支', sections: ['分支与返回值'] }],
+          chapters: [
+            {
+              title: '隐藏标记',
+              goal: '解释分支',
+              understandings: [1],
+              objectives: [1],
+              sources: ['reader.ts'],
+              sections: ['分支与返回值'],
+            },
+          ],
         },
       ],
     })
-  if (bookStage === 'OVERVIEW' && prompt.includes('分支与返回值') && prompt.includes('用返回值表达决策')) {
+  if (
+    bookStage === 'OVERVIEW' &&
+    prompt.includes('分支与返回值') &&
+    prompt.includes('用返回值表达决策')
+  ) {
     if (prompt.includes('本章：第 1 篇第 1 章《仓库结构》。本章目标：定位项目说明及实现'))
-      return JSON.stringify({ sections: ['Reader 提供文件读取判断。'] })
-    if (prompt.includes('本章：第 1 篇第 2 章《模块边界》。本章目标：说明决策函数的输入和输出'))
-      return JSON.stringify({ sections: ['reader.ts 根据隐藏标记返回读取或跳过的决定。'] })
+      return JSON.stringify({
+        sections: ['Reader 提供文件读取判断。'],
+        summary: '第一章定位了入口',
+        terms: [{ name: '决策', definition: '输入到结果的映射' }],
+      })
+    if (
+      prompt.includes('本章：第 1 篇第 2 章《模块边界》。本章目标：说明决策函数的输入和输出') &&
+      prompt.includes('第一章定位了入口') &&
+      prompt.includes('输入到结果的映射')
+    )
+      return JSON.stringify({
+        sections: ['reader.ts 根据隐藏标记返回读取或跳过的决定。'],
+        summary: '已解释决策函数',
+        terms: [],
+      })
   }
   if (prompt.includes('TASK=FIX_REFERENCE')) return '{"ref":null}'
   if (prompt.includes('TASK=FIX_EDGE') && prompt.includes('可见'))

@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises'
+import { openRecords } from '../packages/learning-records/index.ts'
 import { test, expect } from './fixture.ts'
 
 test('打开源码书可读到提交对应的篇章目录与总览，重启后可以重读', async ({ studio, page }) => {
@@ -27,6 +28,38 @@ test('打开源码书可读到提交对应的篇章目录与总览，重启后�
   await expect(book.getByText('reader.ts 根据隐藏标记返回读取或跳过的决定。')).toBeVisible()
 })
 
+test('旧版总览可先读已保存的章，恢复模型后沿原目录续写', async ({ studio, page }) => {
+  await studio.open()
+  await studio.selectModel()
+  await studio.importRepo()
+  const [{ id, sha }] = await (await page.request.get(studio.address + '/api/repos')).json()
+  const response = await page.request.post(studio.address + '/api/repos/' + id + '/book')
+  expect(response.ok()).toBe(true)
+  const { outline } = await response.json()
+  const records = openRecords(studio.root + '/state')
+  const key = 'book:v1:' + sha
+  try {
+    records.write(id, key + ':outline', outline)
+    records.write(id, key + ':plan', null)
+    records.write(id, key + ':init', null)
+    records.write(id, key + ':overview:0', {
+      sections: ['第一章定位了入口，决策表示输入到结果的映射。'],
+    })
+    records.write(id, key + ':overview:1', null)
+    records.write('platform', 'model', null)
+  } finally {
+    records.close()
+  }
+  await page.getByRole('tab', { name: '源码书' }).click()
+  const book = page.getByRole('article', { name: '源码书' })
+  const previous = book.getByText('第一章定位了入口，决策表示输入到结果的映射。')
+  await expect(previous).toBeVisible()
+  await expect(book.getByRole('alert')).toContainText('教学模型')
+  await studio.selectModel()
+  await expect(book.getByText('reader.ts 根据隐藏标记返回读取或跳过的决定。')).toBeVisible()
+  await expect(previous).toBeVisible()
+})
+
 test.describe('源码书样章审读', () => {
   test.use({ liveModel: true })
   test('@live 从真实仓库提交生成目录与总览', async ({ studio, page }, info) => {
@@ -39,7 +72,10 @@ test.describe('源码书样章审读', () => {
     const book = page.getByRole('article', { name: '源码书' })
     await expect(book.getByRole('alert')).toContainText('教学模型')
     const [response] = await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith('/book'), { timeout: 31 * 60_000 }),
+      page.waitForResponse(
+        (response) => response.request().method() === 'POST' && response.url().endsWith('/book'),
+        { timeout: 31 * 60_000 },
+      ),
       studio.selectModel(model),
     ])
     if (!response.ok()) throw Error(await response.text())

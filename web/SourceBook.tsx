@@ -19,13 +19,25 @@ export default function SourceBook({
   useEffect(() => {
     let active = true
     setError('')
-    api<Book>('repos/' + id + '/book', {})
-      .then((value) => {
-        if (active) setBook(value)
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message)
-      })
+    const path = 'repos/' + id + '/book'
+    async function read() {
+      const { book: saved } = await api<{ book: Book | null }>(path)
+      if (!active) return
+      if (saved) setBook(saved)
+      if (saved?.complete) return
+      try {
+        const generated = await api<Book>(path, {})
+        if (active) setBook(generated)
+      } catch (err) {
+        // The server may have finished other chapters before this one failed.
+        const { book: partial } = await api<{ book: Book | null }>(path)
+        if (active && partial) setBook(partial)
+        throw err
+      }
+    }
+    read().catch((err: Error) => {
+      if (active) setError(err.message)
+    })
     return () => {
       active = false
     }
@@ -33,7 +45,7 @@ export default function SourceBook({
 
   return (
     <article aria-label="源码书" className="source-book" id="source-book" tabIndex={-1}>
-      {book ? (
+      {book && (
         <>
           <header>
             <h1>{book.outline.title}</h1>
@@ -55,7 +67,7 @@ export default function SourceBook({
                           <ol>
                             {chapter.sections.map((section, sectionIndex) => (
                               <li key={sectionIndex}>
-                                {partIndex === 0 ? (
+                                {partIndex === 0 && chapterIndex < book.overview.length ? (
                                   <a href={'#overview-' + chapterIndex + '-' + sectionIndex}>
                                     {section}
                                   </a>
@@ -83,7 +95,7 @@ export default function SourceBook({
                       id={'overview-' + chapterIndex + '-' + sectionIndex}
                     >
                       <h4>{title}</h4>
-                      <Prose text={body} />
+                      <Prose text={body} links={false} />
                     </section>
                   ))}
                 </section>
@@ -91,7 +103,8 @@ export default function SourceBook({
             </section>
           </div>
         </>
-      ) : error ? (
+      )}
+      {error ? (
         <p role="alert">
           {error}{' '}
           {error.includes('教学模型') ? (
@@ -105,7 +118,7 @@ export default function SourceBook({
           )}
         </p>
       ) : (
-        <p role="status">Pi 正在编写源码书目录和总览…</p>
+        !book?.complete && <p role="status">Pi 正在编写源码书目录和总览…</p>
       )}
     </article>
   )

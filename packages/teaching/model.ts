@@ -18,6 +18,7 @@ import type { Records } from '../learning-records/index.ts'
 
 export type GenerationOptions = {
   skillFiles?: string[]
+  sourceFiles?: string[]
   skillReferences?: string[]
   timeoutMs?: number
 }
@@ -64,22 +65,18 @@ export function teachingModel(home: string, records: Records) {
     return {
       available,
       selected,
-      providers: rt
-        .getProviders()
-        .flatMap((p) => [
-          ...(p.auth?.oauth
-            ? [
-                {
-                  id: p.id,
-                  type: 'oauth',
-                  name: p.id === 'openai-codex' ? 'ChatGPT' : p.auth.oauth.name,
-                },
-              ]
-            : []),
-          ...(p.auth?.apiKey?.login
-            ? [{ id: p.id, type: 'api_key', name: p.id + ' API key' }]
-            : []),
-        ]),
+      providers: rt.getProviders().flatMap((p) => [
+        ...(p.auth?.oauth
+          ? [
+              {
+                id: p.id,
+                type: 'oauth',
+                name: p.id === 'openai-codex' ? 'ChatGPT' : p.auth.oauth.name,
+              },
+            ]
+          : []),
+        ...(p.auth?.apiKey?.login ? [{ id: p.id, type: 'api_key', name: p.id + ' API key' }] : []),
+      ]),
     }
   }
   async function select(choice: ModelChoice) {
@@ -92,7 +89,12 @@ export function teachingModel(home: string, records: Records) {
     repo: Repository,
     instruction: string,
     extraTools: ToolDefinition[] = [],
-    { skillFiles = [], skillReferences = [], timeoutMs = 3 * 60_000 }: GenerationOptions = {},
+    {
+      skillFiles = [],
+      skillReferences = [],
+      sourceFiles = [],
+      timeoutMs = 3 * 60_000,
+    }: GenerationOptions = {},
   ) {
     const rt = await runtime
     const choice = selectedModel()
@@ -104,7 +106,7 @@ export function teachingModel(home: string, records: Records) {
         /^(readme(?:\.[^/]+)?|package\.json)$/i.test(p) || /(^|\/)(main|index|cli)\.[^/]+$/.test(p),
     )
     const excerpts: string[] = []
-    for (const p of [...new Set([...samples, ...paths])].slice(0, 4)) {
+    for (const p of [...new Set([...sourceFiles, ...samples, ...paths])].slice(0, 4)) {
       try {
         excerpts.push(p + '\n' + (await source(repo, p)).slice(0, 3000))
       } catch {

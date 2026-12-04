@@ -16,6 +16,7 @@ export type Studio = {
   address: string
   open(): Promise<void>
   restart(): Promise<void>
+  stopFixtureModel(): void
   git(cwd: string, ...args: string[]): string
 }
 export const test = base.extend<{ studio: Studio; liveModel: boolean }>({
@@ -53,6 +54,7 @@ export const test = base.extend<{ studio: Studio; liveModel: boolean }>({
     }
     const studio: Studio = {
       root,
+      stopFixtureModel: closeModel,
       workspace: join(root, 'workspace'),
       url,
       git,

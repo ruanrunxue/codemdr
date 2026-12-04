@@ -53,6 +53,7 @@ import type { IndexState } from '../packages/workspace/indexing.ts'
 import type { Repository } from '../packages/workspace/index.ts'
 import './style.css'
 import './reference.css'
+const SourceBook = lazy(() => import('./SourceBook.tsx'))
 const Workspace = lazy(() => import('./Workspace.tsx'))
 
 const navigation = [
@@ -93,6 +94,7 @@ function Shell({
 }) {
   const { open, setOpen, isMobile, setOpenMobile, toggleSidebar } = useSidebar()
   const [destination, setDestination] = useState(target)
+  const [readingBook, setReadingBook] = useState(false)
   const [page, setPage] = useState<Place>('chat')
   const [fullNavigation, setFullNavigation] = useState(false)
   const [returnTo, setReturnTo] = useState<Place>('chat')
@@ -108,7 +110,7 @@ function Shell({
   const [dark, setDark] = useState(document.documentElement.classList.contains('dark'))
   const course = useCourse(
     repo?.id,
-    Boolean(index && index.status !== 'building'),
+    !readingBook && Boolean(index && index.status !== 'building'),
     modelVersion,
     target?.topic,
   )
@@ -345,6 +347,11 @@ function Shell({
                 <CourseNav
                   id={repo.id}
                   course={course}
+                  readingBook={readingBook}
+                  setReadingBook={(value) => {
+                    setReadingBook(value)
+                    if (value) setOpenMobile(false)
+                  }}
                   choose={(id) => {
                     setDestination(undefined)
                     setSourceRequest(undefined)
@@ -466,6 +473,20 @@ function Shell({
             create={create}
             models={() => setModelsOpen(true)}
           />
+        ) : page === 'chat' && repo && readingBook ? (
+          <Suspense
+            fallback={
+              <p role="status" className="p-4">
+                正在打开源码书…
+              </p>
+            }
+          >
+            <SourceBook
+              id={repo.id}
+              modelVersion={modelVersion}
+              configure={() => setModelsOpen(true)}
+            />
+          </Suspense>
         ) : page === 'chat' && repo ? (
           <Suspense
             fallback={

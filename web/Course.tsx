@@ -81,9 +81,13 @@ export function CourseNav({
   course,
   choose,
   open,
+  readingBook,
+  setReadingBook,
 }: {
   id: string
   course: ReturnType<typeof useCourse>
+  readingBook: boolean
+  setReadingBook: (value: boolean) => void
   choose: (id: string) => void
   open: (l: Location) => void
 }) {
@@ -92,7 +96,6 @@ export function CourseNav({
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
-  if (!route) return null
   function station(t: Topic, index?: number) {
     return (
       <div className="station" data-active={t.id === course.current} key={t.id}>
@@ -112,80 +115,78 @@ export function CourseNav({
     )
   }
   return (
-    <Tabs defaultValue="route" className="course-nav">
+    <Tabs
+      value={readingBook ? 'book' : 'route'}
+      onValueChange={(tab) => setReadingBook(tab === 'book')}
+      className="course-nav"
+    >
       <TabsList>
         <TabsTrigger value="route">
           <ListOrdered />
           学习路线
         </TabsTrigger>
-        <TabsTrigger value="directory">
+        <TabsTrigger value="book">
           <BookOpen />
-          知识目录
+          源码书
         </TabsTrigger>
       </TabsList>
-      <TabsContent value="route">
-        <ol>
-          {route.order.map((id, i) => (
-            <li key={id}>
-              {station(
-                route.topics.find((t) => t.id === id)!,
-                i,
-              )}
-            </li>
-          ))}
-        </ol>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="goal-button"
-          onClick={() => setEditing(!editing)}
-        >
-          {route.goal || '调整学习目标'}
-        </Button>
-        {editing && (
-          <form
-            className="goal-form"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              setSaving(true)
-              setError('')
-              try {
-                course.setRoute(await api<Route>('repos/' + id + '/route/goal', { goal }))
-                setGoal('')
-                setEditing(false)
-              } catch (e) {
-                setError(String(e))
-              } finally {
-                setSaving(false)
-              }
-            }}
+      {route && (
+        <TabsContent value="route">
+          <ol>
+            {route.order.map((id, i) => (
+              <li key={id}>{station(route.topics.find((t) => t.id === id)!, i)}</li>
+            ))}
+          </ol>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="goal-button"
+            onClick={() => setEditing(!editing)}
           >
-            <Input
-              aria-label="新的学习目标"
-              value={goal}
-              onChange={(e) => setGoal(e.target.value)}
-              placeholder="新的学习目标"
-              required
-            />
-            <Button
-              size="icon-sm"
-              variant="outline"
-              aria-label="调整后续路线"
-              disabled={saving || !goal.trim()}
+            {route.goal || '调整学习目标'}
+          </Button>
+          {editing && (
+            <form
+              className="goal-form"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                setSaving(true)
+                setError('')
+                try {
+                  course.setRoute(await api<Route>('repos/' + id + '/route/goal', { goal }))
+                  setGoal('')
+                  setEditing(false)
+                } catch (e) {
+                  setError(String(e))
+                } finally {
+                  setSaving(false)
+                }
+              }}
             >
-              <CornerDownLeft />
-            </Button>
-          </form>
-        )}
-        {error && <p role="alert">{error}</p>}
-      </TabsContent>
-      <TabsContent value="directory">
-        {[...new Set(route.topics.map((t) => t.theme))].map((theme) => (
-          <div key={theme}>
-            <h3>{theme}</h3>
-            {route.topics.filter((t) => t.theme === theme).map((t) => station(t))}
-          </div>
-        ))}
+              <Input
+                aria-label="新的学习目标"
+                value={goal}
+                onChange={(e) => setGoal(e.target.value)}
+                placeholder="新的学习目标"
+                required
+              />
+              <Button
+                size="icon-sm"
+                variant="outline"
+                aria-label="调整后续路线"
+                disabled={saving || !goal.trim()}
+              >
+                <CornerDownLeft />
+              </Button>
+            </form>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </TabsContent>
+      )}
+      <TabsContent value="book">
+        <a className="text-sm underline" href="#source-book">
+          阅读源码书
+        </a>
       </TabsContent>
     </Tabs>
   )

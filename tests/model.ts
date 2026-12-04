@@ -25,7 +25,14 @@ export async function fixtureModel(root: string) {
     const answer =
       evidenceNeeded && (!result.includes('skip') || !result.includes(expectedFile))
         ? '缺少源码依据'
-        : teachingReply(prompt)
+        : teachingReply(
+            prompt,
+            JSON.stringify(
+              data.messages.filter(
+                (m: { role: string }) => m.role === 'system' || m.role === 'developer',
+              ),
+            ),
+          )
     const delta = requestTool
       ? {
           role: 'assistant',
@@ -81,7 +88,13 @@ export async function fixtureModel(root: string) {
   )
   return () => server.close()
 }
-function teachingReply(prompt: string) {
+function teachingReply(prompt: string, instructions: string) {
+  if (
+    prompt.includes('TASK=BOOK_') &&
+    !(instructions.includes('# 源码书编写') && instructions.includes('# 中文源码书文风'))
+  )
+    return '模型请求缺少书稿编写规则'
+
   if (prompt.includes('TASK=ANSWER') && prompt.includes('两个 return 语句'))
     return JSON.stringify({
       text: 'hidden=true => skip\nhidden=false => read',
@@ -96,6 +109,21 @@ function teachingReply(prompt: string) {
       refs: [{ path: 'reader.unparsed', line: 2, end: 2 }],
     })
 
+  if (prompt.includes('TASK=BOOK_OUTLINE'))
+    return JSON.stringify({
+      title: 'Reader 设计与实现',
+      parts: [
+        {
+          title: '工程总览',
+          chapters: [{ title: '仓库结构', sections: ['项目定位', '源码组织'] }],
+        },
+        { title: '文件筛选', chapters: [{ title: '隐藏标记', sections: ['分支与返回值'] }] },
+      ],
+    })
+  if (prompt.includes('TASK=BOOK_OVERVIEW'))
+    return JSON.stringify({
+      sections: ['Reader 提供文件读取判断。', 'reader.ts 根据隐藏标记选择读取或跳过文件。'],
+    })
   if (prompt.includes('TASK=FIX_REFERENCE')) return '{"ref":null}'
   if (prompt.includes('TASK=FIX_EDGE') && prompt.includes('可见'))
     return JSON.stringify({

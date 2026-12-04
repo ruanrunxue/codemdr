@@ -93,6 +93,7 @@ export function grounding(teacher: Teacher, indexes: Indexing) {
     instruction: string,
     schema: z.ZodType<T>,
     query: string,
+    skillFiles: string[] = [],
   ) {
     teacher.selectedModel()
     const state = indexes.ensure(repo)
@@ -121,7 +122,7 @@ export function grounding(teacher: Teacher, indexes: Indexing) {
       JSON.stringify(z.toJSONSchema(schema))
     let reason = ''
     for (let attempt = 0; attempt < 2; attempt++) {
-      const raw = await teacher.generate(repo, prompt + reason, hasGraph ? [tool] : [])
+      const raw = await teacher.generate(repo, prompt + reason, hasGraph ? [tool] : [], skillFiles)
       try {
         return schema.parse(
           JSON.parse(

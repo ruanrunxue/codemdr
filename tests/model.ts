@@ -95,11 +95,12 @@ export async function fixtureModel(root: string) {
   return () => server.close()
 }
 function teachingReply(prompt: string, instructions: string) {
-  const bookStage = prompt.match(/TASK=BOOK_(INIT|OUTLINE|OVERVIEW)/)?.[1]
+  const bookStage = prompt.match(/TASK=BOOK_(INIT|OUTLINE|OVERVIEW|ALIGN)/)?.[1]
   if (bookStage) {
     const headings: Record<string, string> = {
       INIT: '# textbook-init',
       OUTLINE: '# textbook-outline',
+      ALIGN: '# textbook-outline',
       OVERVIEW: '# textbook-chapter',
     }
     const stageHeading = headings[bookStage]
@@ -113,6 +114,8 @@ function teachingReply(prompt: string, instructions: string) {
     }
   }
 
+  if (bookStage === 'ALIGN' && prompt.includes('辨认接口边界') && prompt.includes('模块边界'))
+    return JSON.stringify({ destinations: ['2. 模块边界'] })
   if (bookStage === 'INIT')
     return JSON.stringify({
       subject: '文件筛选模块',
@@ -146,7 +149,7 @@ function teachingReply(prompt: string, instructions: string) {
         understandings: ['决策与实际读取分离'],
         questions: ['由谁执行实际读取？'],
         transfer: ['能在相邻模块中辨认决策边界'],
-        objectives: ['指出返回值的消费方'],
+        objectives: ['指出返回值的消费方', '辨认接口边界'],
       },
       parts: [
         {
@@ -198,6 +201,7 @@ function teachingReply(prompt: string, instructions: string) {
       })
     if (
       prompt.includes('本章：第 1 篇第 2 章《模块边界》。本章目标：说明决策函数的输入和输出') &&
+      prompt.split('全书目录与设计：')[0].includes('辨认接口边界') &&
       prompt.includes('第一章定位了入口') &&
       prompt.includes('输入到结果的映射')
     )

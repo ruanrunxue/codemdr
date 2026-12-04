@@ -67,15 +67,35 @@ export type SourceBook = {
   complete: boolean
 }
 
-function coversGoals(plan: Plan) {
+const goalKinds = ['understandings', 'objectives'] as const
+
+async function assignMissingGoals(plan: Plan, repo: Repository, ground: Grounding) {
   const chapters = plan.parts.flatMap((p) => p.chapters)
-  return (['understandings', 'objectives'] as const).every((kind) => {
+  const missing = goalKinds.flatMap((kind) => {
     const assigned = new Set(chapters.flatMap((c) => c[kind]))
-    return (
-      plan.design[kind].every((_, i) => assigned.has(i + 1)) &&
-      [...assigned].every((id) => id <= plan.design[kind].length)
+    return plan.design[kind].flatMap((goal, i) =>
+      assigned.has(i + 1) ? [] : [{ kind, id: i + 1, goal }],
     )
   })
+  if (!missing.length) return plan
+
+  const choices = chapters.map((c, i) => i + 1 + '. ' + c.title)
+  const { destinations } = await ground.ask(
+    repo,
+    'TASK=BOOK_ALIGN\n下列全书目标尚无负责章节。按目标顺序为每项选一个最合适的已有章节，返回对应选项原文；保留已定目录。\n待分配目标：' +
+      JSON.stringify(missing) +
+      '\n章节与职责：' +
+      JSON.stringify(
+        chapters.map((c, i) => ({ choice: choices[i], goal: c.goal, sources: c.sources })),
+      ),
+    z.object({ destinations: z.array(z.enum(choices)).length(missing.length) }),
+    repo.name,
+    { ...bookWriting('outline'), sourceFiles: chapters[0].sources },
+  )
+  for (const [i, { kind, id }] of missing.entries()) {
+    chapters[choices.indexOf(destinations[i])][kind].push(id)
+  }
+  return plan
 }
 
 export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Records) {
@@ -128,19 +148,26 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
         ? '\n沿用以下目录的书名、篇章标题、目标、节名与顺序，仅补充设计与章映射：' +
           JSON.stringify(existing)
         : ''
-      return ground.ask(
-        repo,
-        'TASK=BOOK_OUTLINE\n用中文设计全书预期结果并编排篇、章、节。只讨论仓库中的技术事实，工具说明不得作为教学目标。第一篇写工程与架构总览，后续分析典型流程，实战按需设置。小型单文件工程的总览只需一章。章和节用简短技术名称。每章列出实际源码路径 sources，并用从 1 起的编号关联 design 中的 understandings 和 objectives，每项目标至少有一章承载。\n项目登记：' +
-          JSON.stringify(project) +
-          resume,
-        planSchema(tracked).refine(
-          (p) =>
-            coversGoals(p) &&
-            (!existing || JSON.stringify(outlineSchema.parse(p)) === JSON.stringify(existing)),
+      const draft = await records.generate(repo.id, key + ':outline-draft', () =>
+        ground.ask(
+          repo,
+          'TASK=BOOK_OUTLINE\n用中文设计全书预期结果并编排篇、章、节。只讨论仓库中的技术事实，工具说明不得作为教学目标。第一篇写工程与架构总览，后续分析典型流程，实战按需设置。小型单文件工程的总览只需一章。章和节用简短技术名称。每章列出实际源码路径 sources，并用从 1 起的编号关联 design 中的 understandings 和 objectives，每项目标至少有一章承载。\n项目登记：' +
+            JSON.stringify(project) +
+            resume,
+          planSchema(tracked).refine(
+            (p) =>
+              p.parts.every((part) =>
+                part.chapters.every((c) =>
+                  goalKinds.every((kind) => c[kind].every((id) => id <= p.design[kind].length)),
+                ),
+              ) &&
+              (!existing || JSON.stringify(outlineSchema.parse(p)) === JSON.stringify(existing)),
+          ),
+          repo.name,
+          { ...bookWriting('outline'), sourceFiles: project.sources },
         ),
-        repo.name,
-        { ...bookWriting('outline'), sourceFiles: project.sources },
       )
+      return assignMissingGoals(draft, repo, ground)
     })
     let previous = ''
     const glossary = new Map<string, string>()

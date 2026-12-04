@@ -41,6 +41,7 @@ test('旧版总览可先读已保存的章，恢复模型后沿原目录续写',
   try {
     records.write(id, key + ':outline', outline)
     records.write(id, key + ':plan', null)
+    records.write(id, key + ':outline-draft', null)
     records.write(id, key + ':init', null)
     records.write(id, key + ':overview:0', {
       sections: ['第一章定位了入口，决策表示输入到结果的映射。'],

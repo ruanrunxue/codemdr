@@ -195,7 +195,9 @@ function teachingReply(prompt: string, instructions: string) {
   ) {
     if (prompt.includes('本章：第 1 篇第 1 章《仓库结构》。本章目标：定位项目说明及实现'))
       return JSON.stringify({
-        sections: ['Reader 提供文件读取判断。'],
+        paragraphs: prompt.includes('上次输出无法解析')
+          ? ['README.md 介绍了 Reader 的文件筛选用途。']
+          : ['项目定位'],
         summary: '第一章定位了入口',
         terms: [{ name: '决策', definition: '输入到结果的映射' }],
       })
@@ -206,7 +208,7 @@ function teachingReply(prompt: string, instructions: string) {
       prompt.includes('输入到结果的映射')
     )
       return JSON.stringify({
-        sections: ['reader.ts 根据隐藏标记返回读取或跳过的决定。'],
+        paragraphs: ['reader.ts 根据隐藏标记返回读取或跳过的决定。'],
         summary: '已解释决策函数',
         terms: [],
       })

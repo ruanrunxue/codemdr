@@ -14,7 +14,7 @@ test('打开源码书可读到提交对应的篇章目录与总览，重启后�
   await expect(toc.getByText('隐藏标记')).toBeVisible()
   await expect(toc.getByText('分支与返回值')).toBeVisible()
   await expect(book.getByRole('heading', { name: '模块边界' })).toBeVisible()
-  await expect(book.getByText('Reader 提供文件读取判断。')).toBeVisible()
+  await expect(book.getByText('README.md 介绍了 Reader 的文件筛选用途。')).toBeVisible()
   await expect(book.getByText('reader.ts 根据隐藏标记返回读取或跳过的决定。')).toBeVisible()
   const sha = studio.git(studio.root + '/upstream', 'rev-parse', 'HEAD')
   await expect(book.getByText(sha.slice(0, 12))).toHaveAttribute('title', sha)
@@ -24,7 +24,7 @@ test('打开源码书可读到提交对应的篇章目录与总览，重启后�
   await page.getByRole('button', { name: /reader · one/ }).click()
   await page.getByRole('tab', { name: '源码书' }).click()
   await expect(book.getByRole('heading', { name: '模块边界' })).toBeVisible()
-  await expect(book.getByText('Reader 提供文件读取判断。')).toBeVisible()
+  await expect(book.getByText('README.md 介绍了 Reader 的文件筛选用途。')).toBeVisible()
   await expect(book.getByText('reader.ts 根据隐藏标记返回读取或跳过的决定。')).toBeVisible()
 })
 
@@ -46,7 +46,7 @@ test('旧版总览可先读已保存的章，恢复模型后沿原目录续写',
     records.write(id, key + ':overview:0', {
       sections: ['第一章定位了入口，决策表示输入到结果的映射。'],
     })
-    records.write(id, key + ':overview:1', null)
+    records.write(id, key + ':overview:1', { sections: ['源码组织'] })
     records.write('platform', 'model', null)
   } finally {
     records.close()

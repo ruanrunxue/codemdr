@@ -57,9 +57,15 @@ function planSchema(tracked: Set<string>) {
 }
 type Plan = z.infer<ReturnType<typeof planSchema>>
 const term = z.object({ name: text, definition: text })
-const draftSchema = z.object({ sections: list, summary: chineseProse, terms: z.array(term) })
 // Earlier drafts have section text but no author-facing handoff.
 type Draft = { sections: string[]; summary?: string; terms?: z.infer<typeof term>[] }
+function hasSectionProse(paragraphs: string[], headings: string[]) {
+  return (
+    paragraphs.length === headings.length &&
+    paragraphs.every((body) => body.trim() && !headings.includes(body.trim().replace(/^#+\s*/, '')))
+  )
+}
+
 export type SourceBook = {
   sha: string
   outline: Outline
@@ -110,7 +116,7 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
     const overview: SourceBook['overview'] = []
     for (const [i, c] of chapters.entries()) {
       const draft = records.read<Draft | null>(repo.id, key + ':overview:' + i, null)
-      if (!draft) break
+      if (!draft || !hasSectionProse(draft.sections, c.sections)) break
       overview.push({
         title: c.title,
         sections: c.sections.map((title, j) => ({ title, body: draft.sections[j] })),
@@ -172,12 +178,16 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
     let previous = ''
     const glossary = new Map<string, string>()
     for (const [i, c] of plan.parts[0].chapters.entries()) {
-      const draft = await records.generate<Draft>(repo.id, key + ':overview:' + i, () =>
-        ground.ask(
+      const chapterKey = key + ':overview:' + i
+      const stored = records.read<Draft | null>(repo.id, chapterKey, null)
+      if (stored && !hasSectionProse(stored.sections, c.sections))
+        records.write(repo.id, chapterKey, null)
+      const draft = await records.generate<Draft>(repo.id, chapterKey, async () => {
+        const { paragraphs, summary, terms } = await ground.ask(
           repo,
           'TASK=BOOK_OVERVIEW\n' +
             `本章：第 1 篇第 ${i + 1} 章《${c.title}》。本章目标：${c.goal}。\n` +
-            '按节序写 Markdown 正文，标题由界面呈现。summary 留下本章核心结论，terms 仅登记首次引入的术语。用相应源码核实职责、调用关系和实际效果。\n本章交接：' +
+            '按节序在 paragraphs 数组里写可直接阅读的中文正文。界面已显示节名，从解释技术事实的完整句子起笔。结合源码给出输入、条件与结果，并在正文中写出至少一条实际来源路径。summary 交接本章结论，terms 登记首次引入的术语。\n本章交接：' +
             JSON.stringify({
               sources: c.sources,
               understandings: c.understandings.map((id) => plan.design.understandings[id - 1]),
@@ -187,11 +197,26 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
             }) +
             '\n全书目录与设计：' +
             JSON.stringify(plan),
-          draftSchema.extend({ sections: z.array(chineseProse).length(c.sections.length) }),
+          z.object({
+            paragraphs: z
+              .array(chineseProse.describe('该节的中文 Markdown 正文，可含源码摘录。'))
+              .length(c.sections.length)
+              .refine(
+                (bodies) => hasSectionProse(bodies, c.sections),
+                '每节须交付正文；复述目录标题不能作为讲解。',
+              )
+              .refine(
+                (bodies) => c.sources.some((path) => bodies.some((body) => body.includes(path))),
+                '正文须点明本章使用的实际源码路径。',
+              ),
+            summary: chineseProse,
+            terms: z.array(term),
+          }),
           c.sources[0],
           { ...bookWriting('chapter'), sourceFiles: c.sources },
-        ),
-      )
+        )
+        return { sections: paragraphs, summary, terms }
+      })
       previous = draft.summary ?? draft.sections.at(-1) ?? ''
       for (const t of draft.terms ?? [])
         if (!glossary.has(t.name)) glossary.set(t.name, t.definition)

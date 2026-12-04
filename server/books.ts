@@ -7,6 +7,17 @@ import type { Grounding } from '../packages/teaching/grounding.ts'
 
 const text = z.string().trim().min(1)
 const list = z.array(text).min(1)
+const chineseProse = text.refine(
+  (s) => /[\u3400-\u9fff]/u.test(s),
+  '用中文写作，保留实际代码标识符',
+)
+const designItems = z
+  .array(chineseProse)
+  .min(1)
+  .refine(
+    (items) => new Set(items).size === items.length,
+    '为本书写出不同的教学目标，勿重复摘录源码或工具说明',
+  )
 const chapter = z.object({ title: text, goal: text, sections: list })
 const outlineSchema = z.object({
   title: text,
@@ -14,20 +25,25 @@ const outlineSchema = z.object({
 })
 type Outline = z.infer<typeof outlineSchema>
 const ids = z.array(z.int().positive()).min(1).describe('对应全书设计条目的编号，从 1 起')
-const plannedChapter = chapter.extend({ understandings: ids, objectives: ids, sources: list })
+const plannedChapter = chapter.extend({
+  goal: chineseProse,
+  understandings: ids,
+  objectives: ids,
+  sources: list,
+})
 const planSchema = outlineSchema.extend({
   parts: z.array(z.object({ title: text, chapters: z.array(plannedChapter).min(1) })).min(2),
   design: z.object({
-    bigIdeas: list,
-    understandings: list,
-    questions: list,
-    transfer: list,
-    objectives: list,
+    bigIdeas: designItems,
+    understandings: designItems,
+    questions: designItems,
+    transfer: designItems,
+    objectives: designItems,
   }),
 })
 type Plan = z.infer<typeof planSchema>
 const term = z.object({ name: text, definition: text })
-const draftSchema = z.object({ sections: list, summary: text, terms: z.array(term) })
+const draftSchema = z.object({ sections: list, summary: chineseProse, terms: z.array(term) })
 // Earlier drafts have section text but no author-facing handoff.
 type Draft = { sections: string[]; summary?: string; terms?: z.infer<typeof term>[] }
 export type SourceBook = {
@@ -103,7 +119,7 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
         : ''
       return ground.ask(
         repo,
-        'TASK=BOOK_OUTLINE\n先设计全书预期结果，再编排篇、章、节。第一篇写工程与架构总览，后续分析典型流程，实战按需设置。小型单文件工程的总览只需一章。章和节用简短技术名称。每章列出实际源码路径 sources，并用从 1 起的编号关联 design 中的 understandings 和 objectives，每项目标至少有一章承载。\n项目登记：' +
+        'TASK=BOOK_OUTLINE\n用中文设计全书预期结果并编排篇、章、节。只讨论仓库中的技术事实，工具说明不得作为教学目标。第一篇写工程与架构总览，后续分析典型流程，实战按需设置。小型单文件工程的总览只需一章。章和节用简短技术名称。每章列出实际源码路径 sources，并用从 1 起的编号关联 design 中的 understandings 和 objectives，每项目标至少有一章承载。\n项目登记：' +
           JSON.stringify(project) +
           resume,
         planSchema.refine(
@@ -133,7 +149,7 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
             }) +
             '\n全书目录与设计：' +
             JSON.stringify(plan),
-          draftSchema.extend({ sections: z.array(text).length(c.sections.length) }),
+          draftSchema.extend({ sections: z.array(chineseProse).length(c.sections.length) }),
           c.sources[0],
           { ...bookWriting('chapter'), sourceFiles: c.sources },
         ),

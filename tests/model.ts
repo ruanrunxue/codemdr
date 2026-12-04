@@ -138,7 +138,11 @@ function teachingReply(prompt: string, instructions: string) {
     return JSON.stringify({
       title: 'Reader 设计与实现',
       design: {
-        bigIdeas: ['用返回值表达决策'],
+        bigIdeas: [
+          prompt.includes('用中文写作，保留实际代码标识符')
+            ? '用返回值表达决策'
+            : 'Tool instructions',
+        ],
         understandings: ['决策与实际读取分离'],
         questions: ['由谁执行实际读取？'],
         transfer: ['能在相邻模块中辨认决策边界'],

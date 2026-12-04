@@ -5,7 +5,11 @@ import { bookWriting } from '../packages/teaching/model.ts'
 import type { Grounding } from '../packages/teaching/grounding.ts'
 
 const text = z.string().trim().min(1)
-const chapter = z.object({ title: text, goal: text, sections: z.array(text).min(1) })
+const chapter = z.object({
+  title: text,
+  goal: text.describe('作者撰写本章的目标'),
+  sections: z.array(text.describe('读者在目录中看到的简短技术标题，如「接口与返回值」')).min(1),
+})
 const outlineSchema = z.object({
   title: text,
   parts: z.array(z.object({ title: text, chapters: z.array(chapter).min(1) })).min(2),
@@ -23,7 +27,7 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
     const outline = await records.generate(repo.id, key + ':outline', () =>
       ground.ask(
         repo,
-        'TASK=BOOK_OUTLINE\n为当前提交编写整本源码书的书名和篇、章、节目录。每章附一个具体的阅读目标。按工程规模编排，只有一个实现文件时总览只需一章。第一篇为工程与架构总览，后续为源码分析，有合适的综合任务时增设实战篇。标题不含编号。',
+        'TASK=BOOK_OUTLINE\n为当前提交编写整本源码书的书名和篇、章、节目录。每章附一个具体的阅读目标。按工程规模编排，只有一个实现文件时总览只需一章。第一篇为工程与架构总览，后续为源码分析，有合适的综合任务时增设实战篇。篇、章、节标题只写技术对象或机制的名称。把「介绍」「展示」「说明」等写作指令放在章目标里。标题不含编号。',
         outlineSchema,
         repo.name,
         bookWriting,

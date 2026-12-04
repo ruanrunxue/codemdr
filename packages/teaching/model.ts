@@ -16,11 +16,21 @@ import { files, source, searchSource, type Repository } from '../workspace/index
 import { sourceLines } from '../workspace/source-lines.ts'
 import type { Records } from '../learning-records/index.ts'
 
-export type GenerationOptions = { skillFiles?: string[]; timeoutMs?: number }
+export type GenerationOptions = {
+  skillFiles?: string[]
+  skillReferences?: string[]
+  timeoutMs?: number
+}
 export const bookWriting: GenerationOptions = {
   skillFiles: ['textbook-chapter', 'tech-doc-style-chinese'].map((name) =>
     fileURLToPath(new URL('./skills/' + name + '/SKILL.md', import.meta.url)),
   ),
+  skillReferences: [
+    'textbook-chapter/references/chapter-template.md',
+    'tech-doc-style-chinese/references/terminology-and-typography.md',
+    'tech-doc-style-chinese/references/api-status-copy.md',
+    'tech-doc-style-chinese/references/controlled-technical-chinese.md',
+  ],
   timeoutMs: 10 * 60_000,
 }
 
@@ -76,7 +86,7 @@ export function teachingModel(home: string, records: Records) {
     repo: Repository,
     instruction: string,
     extraTools: ToolDefinition[] = [],
-    { skillFiles = [], timeoutMs = 3 * 60_000 }: GenerationOptions = {},
+    { skillFiles = [], skillReferences = [], timeoutMs = 3 * 60_000 }: GenerationOptions = {},
   ) {
     const rt = await runtime
     const choice = selectedModel()
@@ -149,6 +159,21 @@ export function teachingModel(home: string, records: Records) {
       },
     })
     const tools = [read, find, search, ...extraTools]
+    if (skillReferences.length) {
+      tools.push(
+        defineTool({
+          name: 'read_skill_reference',
+          label: '阅读随附写作参考',
+          description: '按需阅读写作技能的参考资料。可用文档：' + skillReferences.join('、'),
+          parameters: Type.Object({ name: Type.String() }),
+          async execute(_id, { name }) {
+            if (!skillReferences.includes(name)) throw Error('请选择已列出的写作参考资料')
+            const text = await readFile(new URL('./skills/' + name, import.meta.url), 'utf8')
+            return { content: [{ type: 'text', text }], details: {} }
+          },
+        }),
+      )
+    }
     const settingsManager = SettingsManager.inMemory({ retry: { enabled: false } })
     // Book sessions have no general filesystem reader. Supply the bundled skills in full.
     const skillInstructions = await Promise.all(

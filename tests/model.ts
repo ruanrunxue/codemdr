@@ -11,6 +11,7 @@ export async function fixtureModel(root: string) {
     const prompt = JSON.stringify(
       data.messages.filter((m: { role: string }) => m.role === 'user').at(-1)?.content,
     )
+    const readChapterTemplate = prompt.includes('TASK=BOOK_OVERVIEW')
     const evidenceNeeded = prompt.includes('TASK=ANSWER') || prompt.includes('TASK=FLOW')
     const toolResponse = data.messages.findLast(
       (message: { role: string }) => message.role === 'tool',
@@ -19,11 +20,12 @@ export async function fixtureModel(root: string) {
       (tool: { function: { name: string } }) => tool.function.name === 'codegraph_explore',
     )
     const tool = useIndex ? 'codegraph_explore' : 'search_source'
-    const requestTool = evidenceNeeded && !toolResponse
+    const requestTool = (evidenceNeeded || readChapterTemplate) && !toolResponse
     const result = JSON.stringify(toolResponse?.content ?? '')
     const expectedFile = prompt.includes('搜索未索引的文件') ? 'reader.unparsed' : 'reader.ts'
     const answer =
-      evidenceNeeded && (!result.includes('skip') || !result.includes(expectedFile))
+      (readChapterTemplate && !result.includes('提示阶梯')) ||
+      (evidenceNeeded && (!result.includes('skip') || !result.includes(expectedFile)))
         ? '缺少源码依据'
         : teachingReply(
             prompt,
@@ -42,8 +44,12 @@ export async function fixtureModel(root: string) {
               id: 'call_reader',
               type: 'function',
               function: {
-                name: tool,
-                arguments: JSON.stringify({ query: useIndex ? 'reader.ts read' : 'skip' }),
+                name: readChapterTemplate ? 'read_skill_reference' : tool,
+                arguments: JSON.stringify(
+                  readChapterTemplate
+                    ? { name: 'textbook-chapter/references/chapter-template.md' }
+                    : { query: useIndex ? 'reader.ts read' : 'skip' },
+                ),
               },
             },
           ],
@@ -91,7 +97,7 @@ export async function fixtureModel(root: string) {
 function teachingReply(prompt: string, instructions: string) {
   if (
     prompt.includes('TASK=BOOK_') &&
-    !(instructions.includes('# 源码书编写') && instructions.includes('# 中文源码书文风'))
+    !(instructions.includes('## 5. 认知负荷控制') && instructions.includes('## 事实保真'))
   )
     return '模型请求缺少书稿编写规则'
 

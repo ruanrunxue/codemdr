@@ -25,23 +25,37 @@ const outlineSchema = z.object({
 })
 type Outline = z.infer<typeof outlineSchema>
 const ids = z.array(z.int().positive()).min(1).describe('对应全书设计条目的编号，从 1 起')
-const plannedChapter = chapter.extend({
-  goal: chineseProse,
-  understandings: ids,
-  objectives: ids,
-  sources: list,
-})
-const planSchema = outlineSchema.extend({
-  parts: z.array(z.object({ title: text, chapters: z.array(plannedChapter).min(1) })).min(2),
-  design: z.object({
-    bigIdeas: designItems,
-    understandings: designItems,
-    questions: designItems,
-    transfer: designItems,
-    objectives: designItems,
-  }),
-})
-type Plan = z.infer<typeof planSchema>
+function sourcePaths(tracked: Set<string>) {
+  // Small snapshots fit in the schema; large repositories remain searchable with the source tools.
+  const path = tracked.size && tracked.size <= 50 ? z.enum([...tracked]) : text
+  return z
+    .array(path)
+    .min(1)
+    .describe('当前提交的文件路径，不含行号或片段标记')
+    .refine(
+      (paths) => paths.every((p) => tracked.has(p)),
+      '必须使用 Git 中的相对路径，如 reader.ts；不要附 :1-4 或 #L1 行号',
+    )
+}
+function planSchema(tracked: Set<string>) {
+  const plannedChapter = chapter.extend({
+    goal: chineseProse,
+    understandings: ids,
+    objectives: ids,
+    sources: sourcePaths(tracked),
+  })
+  return outlineSchema.extend({
+    parts: z.array(z.object({ title: text, chapters: z.array(plannedChapter).min(1) })).min(2),
+    design: z.object({
+      bigIdeas: designItems,
+      understandings: designItems,
+      questions: designItems,
+      transfer: designItems,
+      objectives: designItems,
+    }),
+  })
+}
+type Plan = z.infer<ReturnType<typeof planSchema>>
 const term = z.object({ name: text, definition: text })
 const draftSchema = z.object({ sections: list, summary: chineseProse, terms: z.array(term) })
 // Earlier drafts have section text but no author-facing handoff.
@@ -53,18 +67,15 @@ export type SourceBook = {
   complete: boolean
 }
 
-function coversGoals(plan: Plan, tracked: Set<string>) {
+function coversGoals(plan: Plan) {
   const chapters = plan.parts.flatMap((p) => p.chapters)
-  return (
-    chapters.every((c) => c.sources.every((s) => tracked.has(s))) &&
-    (['understandings', 'objectives'] as const).every((kind) => {
-      const assigned = new Set(chapters.flatMap((c) => c[kind]))
-      return (
-        plan.design[kind].every((_, i) => assigned.has(i + 1)) &&
-        [...assigned].every((id) => id <= plan.design[kind].length)
-      )
-    })
-  )
+  return (['understandings', 'objectives'] as const).every((kind) => {
+    const assigned = new Set(chapters.flatMap((c) => c[kind]))
+    return (
+      plan.design[kind].every((_, i) => assigned.has(i + 1)) &&
+      [...assigned].every((id) => id <= plan.design[kind].length)
+    )
+  })
 }
 
 export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Records) {
@@ -106,7 +117,7 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
           z.object({
             subject: text,
             audience: text,
-            sources: list.refine((paths) => paths.every((p) => tracked.has(p))),
+            sources: sourcePaths(tracked),
           }),
           repo.name,
           bookWriting('init'),
@@ -122,9 +133,9 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
         'TASK=BOOK_OUTLINE\n用中文设计全书预期结果并编排篇、章、节。只讨论仓库中的技术事实，工具说明不得作为教学目标。第一篇写工程与架构总览，后续分析典型流程，实战按需设置。小型单文件工程的总览只需一章。章和节用简短技术名称。每章列出实际源码路径 sources，并用从 1 起的编号关联 design 中的 understandings 和 objectives，每项目标至少有一章承载。\n项目登记：' +
           JSON.stringify(project) +
           resume,
-        planSchema.refine(
+        planSchema(tracked).refine(
           (p) =>
-            coversGoals(p, tracked) &&
+            coversGoals(p) &&
             (!existing || JSON.stringify(outlineSchema.parse(p)) === JSON.stringify(existing)),
         ),
         repo.name,

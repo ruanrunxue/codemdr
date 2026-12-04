@@ -74,16 +74,16 @@ export default function SourceBook({
             </nav>
             <section aria-label="总览正文">
               <h2>{book.outline.parts[0].title}</h2>
-              {book.outline.parts[0].chapters.map((chapter, chapterIndex) => (
+              {book.overview.map((chapter, chapterIndex) => (
                 <section key={chapterIndex}>
                   <h3>{chapter.title}</h3>
-                  {chapter.sections.map((title, sectionIndex) => (
+                  {chapter.sections.map(({ title, body }, sectionIndex) => (
                     <section
                       key={sectionIndex}
                       id={'overview-' + chapterIndex + '-' + sectionIndex}
                     >
                       <h4>{title}</h4>
-                      <Prose text={book.overview[chapterIndex][sectionIndex]} />
+                      <Prose text={body} />
                     </section>
                   ))}
                 </section>

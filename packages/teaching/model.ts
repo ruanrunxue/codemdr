@@ -11,9 +11,14 @@ import {
 import { Type } from 'typebox'
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { files, source, searchSource, type Repository } from '../workspace/index.ts'
 import { sourceLines } from '../workspace/source-lines.ts'
 import type { Records } from '../learning-records/index.ts'
+
+export const bookWritingSkills = ['textbook-chapter', 'tech-doc-style-chinese'].map((name) =>
+  fileURLToPath(new URL('./skills/' + name + '/SKILL.md', import.meta.url)),
+)
 
 export type ModelChoice = { provider: string; id: string }
 export function teachingModel(home: string, records: Records) {

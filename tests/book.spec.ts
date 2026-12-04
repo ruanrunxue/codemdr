@@ -12,7 +12,9 @@ test('打开源码书可读到提交对应的篇章目录与总览，重启后�
   await expect(toc.getByText('文件筛选')).toBeVisible()
   await expect(toc.getByText('隐藏标记')).toBeVisible()
   await expect(toc.getByText('分支与返回值')).toBeVisible()
-  await expect(book.getByText('reader.ts 根据隐藏标记选择读取或跳过文件。')).toBeVisible()
+  await expect(book.getByRole('heading', { name: '模块边界' })).toBeVisible()
+  await expect(book.getByText('Reader 提供文件读取判断。')).toBeVisible()
+  await expect(book.getByText('reader.ts 根据隐藏标记返回读取或跳过的决定。')).toBeVisible()
   const sha = studio.git(studio.root + '/upstream', 'rev-parse', 'HEAD')
   await expect(book.getByText(sha.slice(0, 12))).toHaveAttribute('title', sha)
   studio.stopFixtureModel()
@@ -20,7 +22,9 @@ test('打开源码书可读到提交对应的篇章目录与总览，重启后�
   await studio.open()
   await page.getByRole('button', { name: /reader · one/ }).click()
   await page.getByRole('tab', { name: '源码书' }).click()
-  await expect(book.getByText('reader.ts 根据隐藏标记选择读取或跳过文件。')).toBeVisible()
+  await expect(book.getByRole('heading', { name: '模块边界' })).toBeVisible()
+  await expect(book.getByText('Reader 提供文件读取判断。')).toBeVisible()
+  await expect(book.getByText('reader.ts 根据隐藏标记返回读取或跳过的决定。')).toBeVisible()
 })
 
 test.describe('源码书样章审读', () => {
@@ -32,10 +36,15 @@ test.describe('源码书样章审读', () => {
     await studio.open()
     await studio.importRepo()
     await page.getByRole('tab', { name: '源码书' }).click()
-    await studio.selectModel(model)
     const book = page.getByRole('article', { name: '源码书' })
+    await expect(book.getByRole('alert')).toContainText('教学模型')
+    const [response] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/book'), { timeout: 8 * 60_000 }),
+      studio.selectModel(model),
+    ])
+    if (!response.ok()) throw Error(await response.text())
     const contents = book.getByRole('navigation', { name: '全书目录' })
-    await expect(contents).toBeVisible({ timeout: 8 * 60_000 })
+    await expect(contents).toBeVisible()
     expect(await contents.locator(':scope > ol > li').count()).toBeGreaterThanOrEqual(2)
     const overview = book.getByRole('region', { name: '总览正文' })
     await expect(overview).toContainText('reader.ts')

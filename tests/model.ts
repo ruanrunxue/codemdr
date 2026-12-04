@@ -115,15 +115,23 @@ function teachingReply(prompt: string, instructions: string) {
       parts: [
         {
           title: '工程总览',
-          chapters: [{ title: '仓库结构', sections: ['项目定位', '源码组织'] }],
+          chapters: [
+            { title: '仓库结构', goal: '定位项目说明及实现', sections: ['项目定位'] },
+            { title: '模块边界', goal: '说明决策函数的输入和输出', sections: ['源码组织'] },
+          ],
         },
-        { title: '文件筛选', chapters: [{ title: '隐藏标记', sections: ['分支与返回值'] }] },
+        {
+          title: '文件筛选',
+          chapters: [{ title: '隐藏标记', goal: '解释分支', sections: ['分支与返回值'] }],
+        },
       ],
     })
-  if (prompt.includes('TASK=BOOK_OVERVIEW'))
-    return JSON.stringify({
-      sections: ['Reader 提供文件读取判断。', 'reader.ts 根据隐藏标记选择读取或跳过文件。'],
-    })
+  if (prompt.includes('TASK=BOOK_OVERVIEW') && prompt.includes('分支与返回值')) {
+    if (prompt.includes('本章：第 1 篇第 1 章《仓库结构》。本章目标：定位项目说明及实现'))
+      return JSON.stringify({ sections: ['Reader 提供文件读取判断。'] })
+    if (prompt.includes('本章：第 1 篇第 2 章《模块边界》。本章目标：说明决策函数的输入和输出'))
+      return JSON.stringify({ sections: ['reader.ts 根据隐藏标记返回读取或跳过的决定。'] })
+  }
   if (prompt.includes('TASK=FIX_REFERENCE')) return '{"ref":null}'
   if (prompt.includes('TASK=FIX_EDGE') && prompt.includes('可见'))
     return JSON.stringify({

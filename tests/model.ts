@@ -24,7 +24,7 @@ export async function fixtureModel(root: string) {
     const result = JSON.stringify(toolResponse?.content ?? '')
     const expectedFile = prompt.includes('搜索未索引的文件') ? 'reader.unparsed' : 'reader.ts'
     const answer =
-      (readChapterTemplate && !result.includes('提示阶梯')) ||
+      (readChapterTemplate && !result.includes('动机 → 定义')) ||
       (evidenceNeeded && (!result.includes('skip') || !result.includes(expectedFile)))
         ? '缺少源码依据'
         : teachingReply(
@@ -95,11 +95,30 @@ export async function fixtureModel(root: string) {
   return () => server.close()
 }
 function teachingReply(prompt: string, instructions: string) {
-  if (
-    prompt.includes('TASK=BOOK_') &&
-    !(instructions.includes('## 5. 认知负荷控制') && instructions.includes('## 事实保真'))
-  )
-    return '模型请求缺少书稿编写规则'
+  const bookStage = prompt.match(/TASK=BOOK_(INIT|OUTLINE|OVERVIEW)/)?.[1]
+  if (bookStage) {
+    const headings: Record<string, string> = {
+      INIT: '# textbook-init',
+      OUTLINE: '# textbook-outline',
+      OVERVIEW: '# textbook-chapter',
+    }
+    const stageHeading = headings[bookStage]
+    if (
+      !instructions.includes('# textbook\\n') ||
+      !stageHeading ||
+      !instructions.includes(stageHeading) ||
+      !instructions.includes('## 事实保真')
+    ) {
+      return '模型请求缺少本阶段的教材规范'
+    }
+  }
+
+  if (bookStage === 'INIT')
+    return JSON.stringify({
+      subject: '文件筛选模块',
+      audience: '首次阅读 Reader 的程序员',
+      sources: ['reader.ts'],
+    })
 
   if (prompt.includes('TASK=ANSWER') && prompt.includes('两个 return 语句'))
     return JSON.stringify({
@@ -115,9 +134,16 @@ function teachingReply(prompt: string, instructions: string) {
       refs: [{ path: 'reader.unparsed', line: 2, end: 2 }],
     })
 
-  if (prompt.includes('TASK=BOOK_OUTLINE'))
+  if (bookStage === 'OUTLINE' && prompt.includes('首次阅读 Reader 的程序员'))
     return JSON.stringify({
       title: 'Reader 设计与实现',
+      design: {
+        bigIdeas: ['用返回值表达决策'],
+        understandings: ['决策与实际读取分离'],
+        questions: ['由谁执行实际读取？'],
+        transfer: ['能在相邻模块中辨认决策边界'],
+        objectives: ['指出返回值的消费方'],
+      },
       parts: [
         {
           title: '工程总览',
@@ -132,7 +158,7 @@ function teachingReply(prompt: string, instructions: string) {
         },
       ],
     })
-  if (prompt.includes('TASK=BOOK_OVERVIEW') && prompt.includes('分支与返回值')) {
+  if (bookStage === 'OVERVIEW' && prompt.includes('分支与返回值') && prompt.includes('用返回值表达决策')) {
     if (prompt.includes('本章：第 1 篇第 1 章《仓库结构》。本章目标：定位项目说明及实现'))
       return JSON.stringify({ sections: ['Reader 提供文件读取判断。'] })
     if (prompt.includes('本章：第 1 篇第 2 章《模块边界》。本章目标：说明决策函数的输入和输出'))

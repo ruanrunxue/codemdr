@@ -21,17 +21,23 @@ export type GenerationOptions = {
   skillReferences?: string[]
   timeoutMs?: number
 }
-export const bookWriting: GenerationOptions = {
-  skillFiles: ['textbook-chapter', 'tech-doc-style-chinese'].map((name) =>
-    fileURLToPath(new URL('./skills/' + name + '/SKILL.md', import.meta.url)),
-  ),
-  skillReferences: [
-    'textbook-chapter/references/chapter-template.md',
-    'tech-doc-style-chinese/references/terminology-and-typography.md',
-    'tech-doc-style-chinese/references/api-status-copy.md',
-    'tech-doc-style-chinese/references/controlled-technical-chinese.md',
-  ],
-  timeoutMs: 10 * 60_000,
+export function bookWriting(stage: 'init' | 'outline' | 'chapter'): GenerationOptions {
+  return {
+    skillFiles: ['textbook', 'tech-doc-style-chinese', 'textbook-' + stage].map((name) =>
+      fileURLToPath(new URL('./skills/' + name + '/SKILL.md', import.meta.url)),
+    ),
+    skillReferences: [
+      'textbook/references/handoff-contract.md',
+      'textbook/references/source-material-workflow.md',
+      'textbook-outline/references/ubd-framework.md',
+      'textbook-outline/references/bloom-levels.md',
+      'textbook-chapter/references/chapter-template.md',
+      'tech-doc-style-chinese/references/terminology-and-typography.md',
+      'tech-doc-style-chinese/references/api-status-copy.md',
+      'tech-doc-style-chinese/references/controlled-technical-chinese.md',
+    ],
+    timeoutMs: 10 * 60_000,
+  }
 }
 
 export type ModelChoice = { provider: string; id: string }

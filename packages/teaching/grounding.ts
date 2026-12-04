@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { graphCommand, type Indexing } from '../workspace/indexing.ts'
 import { source, type Repository } from '../workspace/index.ts'
 import { sourceLines } from '../workspace/source-lines.ts'
-import type { Teacher } from './model.ts'
+import type { GenerationOptions, Teacher } from './model.ts'
 
 export const Reference = z.object({
   path: z.string().min(1),
@@ -93,7 +93,7 @@ export function grounding(teacher: Teacher, indexes: Indexing) {
     instruction: string,
     schema: z.ZodType<T>,
     query: string,
-    skillFiles: string[] = [],
+    options?: GenerationOptions,
   ) {
     teacher.selectedModel()
     const state = indexes.ensure(repo)
@@ -122,7 +122,7 @@ export function grounding(teacher: Teacher, indexes: Indexing) {
       JSON.stringify(z.toJSONSchema(schema))
     let reason = ''
     for (let attempt = 0; attempt < 2; attempt++) {
-      const raw = await teacher.generate(repo, prompt + reason, hasGraph ? [tool] : [], skillFiles)
+      const raw = await teacher.generate(repo, prompt + reason, hasGraph ? [tool] : [], options)
       try {
         return schema.parse(
           JSON.parse(

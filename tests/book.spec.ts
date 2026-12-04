@@ -30,7 +30,7 @@ test('打开源码书可读到提交对应的篇章目录与总览，重启后�
 test.describe('源码书样章审读', () => {
   test.use({ liveModel: true })
   test('@live 从真实仓库提交生成目录与总览', async ({ studio, page }, info) => {
-    test.setTimeout(10 * 60_000)
+    test.setTimeout(22 * 60_000)
     const model = process.env.CODEMDR_LIVE_MODEL
     if (!model) throw Error('请设置 CODEMDR_LIVE_MODEL 为模型菜单里的完整名称。')
     await studio.open()
@@ -39,7 +39,7 @@ test.describe('源码书样章审读', () => {
     const book = page.getByRole('article', { name: '源码书' })
     await expect(book.getByRole('alert')).toContainText('教学模型')
     const [response] = await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith('/book'), { timeout: 8 * 60_000 }),
+      page.waitForResponse((response) => response.url().endsWith('/book'), { timeout: 21 * 60_000 }),
       studio.selectModel(model),
     ])
     if (!response.ok()) throw Error(await response.text())

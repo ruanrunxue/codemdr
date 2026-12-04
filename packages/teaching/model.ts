@@ -16,9 +16,13 @@ import { files, source, searchSource, type Repository } from '../workspace/index
 import { sourceLines } from '../workspace/source-lines.ts'
 import type { Records } from '../learning-records/index.ts'
 
-export const bookWritingSkills = ['textbook-chapter', 'tech-doc-style-chinese'].map((name) =>
-  fileURLToPath(new URL('./skills/' + name + '/SKILL.md', import.meta.url)),
-)
+export type GenerationOptions = { skillFiles?: string[]; timeoutMs?: number }
+export const bookWriting: GenerationOptions = {
+  skillFiles: ['textbook-chapter', 'tech-doc-style-chinese'].map((name) =>
+    fileURLToPath(new URL('./skills/' + name + '/SKILL.md', import.meta.url)),
+  ),
+  timeoutMs: 10 * 60_000,
+}
 
 export type ModelChoice = { provider: string; id: string }
 export function teachingModel(home: string, records: Records) {
@@ -72,7 +76,7 @@ export function teachingModel(home: string, records: Records) {
     repo: Repository,
     instruction: string,
     extraTools: ToolDefinition[] = [],
-    skillFiles: string[] = [],
+    { skillFiles = [], timeoutMs = 3 * 60_000 }: GenerationOptions = {},
   ) {
     const rt = await runtime
     const choice = selectedModel()
@@ -185,7 +189,7 @@ export function teachingModel(home: string, records: Records) {
       void session.abort()
     }
     stopping.signal.addEventListener('abort', abort, { once: true })
-    const timeout = setTimeout(abort, 180000)
+    const timeout = setTimeout(abort, timeoutMs)
     try {
       await session.prompt(
         instruction +

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Records } from '../packages/learning-records/index.ts'
-import { bookWritingSkills } from '../packages/teaching/model.ts'
+import { bookWriting } from '../packages/teaching/model.ts'
 import type { Grounding } from '../packages/teaching/grounding.ts'
 
 const text = z.string().trim().min(1)
@@ -26,7 +26,7 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
         'TASK=BOOK_OUTLINE\n为当前提交编写整本源码书的书名和篇、章、节目录。每章附一个具体的阅读目标。按工程规模编排，只有一个实现文件时总览只需一章。第一篇为工程与架构总览，后续为源码分析，有合适的综合任务时增设实战篇。标题不含编号。',
         outlineSchema,
         repo.name,
-        bookWritingSkills,
+        bookWriting,
       ),
     )
     const overview: SourceBook['overview'] = []
@@ -40,7 +40,7 @@ export function bookRoutes(app: FastifyInstance, ground: Grounding, records: Rec
             JSON.stringify(outline),
           z.object({ sections: z.array(text).length(chapter.sections.length) }),
           chapter.title,
-          bookWritingSkills,
+          bookWriting,
         ),
       )
       overview.push({

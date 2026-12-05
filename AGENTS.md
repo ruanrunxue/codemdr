@@ -1,5 +1,9 @@
 # codemdr
 
+## Pull requests
+
+Use `master` as the base branch for all pull requests in this repository.
+
 ## Agent skills
 
 ### Issue tracker

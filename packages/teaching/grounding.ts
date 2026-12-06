@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { graphCommand, type Indexing } from '../workspace/indexing.ts'
 import { source, type Repository } from '../workspace/index.ts'
 import { sourceLines } from '../workspace/source-lines.ts'
-import type { Teacher } from './model.ts'
+import type { GenerationOptions, Teacher } from './model.ts'
 
 export const Reference = z.object({
   path: z.string().min(1),
@@ -93,6 +93,7 @@ export function grounding(teacher: Teacher, indexes: Indexing) {
     instruction: string,
     schema: z.ZodType<T>,
     query: string,
+    options?: GenerationOptions,
   ) {
     teacher.selectedModel()
     const state = indexes.ensure(repo)
@@ -106,8 +107,10 @@ export function grounding(teacher: Teacher, indexes: Indexing) {
         return { content: [{ type: 'text', text: await explore(repo, query) }], details: {} }
       },
     })
-    let context = '索引覆盖不足，请用原文核对。'
-    if (hasGraph)
+    let context = hasGraph
+      ? '可按需查询代码索引，以当前提交原文为准。'
+      : '索引覆盖不足，请用原文核对。'
+    if (hasGraph && !options?.sourceFiles?.length)
       try {
         context = await explore(repo, query)
       } catch {
@@ -121,7 +124,7 @@ export function grounding(teacher: Teacher, indexes: Indexing) {
       JSON.stringify(z.toJSONSchema(schema))
     let reason = ''
     for (let attempt = 0; attempt < 2; attempt++) {
-      const raw = await teacher.generate(repo, prompt + reason, hasGraph ? [tool] : [])
+      const raw = await teacher.generate(repo, prompt + reason, hasGraph ? [tool] : [], options)
       try {
         return schema.parse(
           JSON.parse(
@@ -131,8 +134,14 @@ export function grounding(teacher: Teacher, indexes: Indexing) {
               .replace(/\s*\x60\x60\x60$/, ''),
           ),
         )
-      } catch {
+      } catch (error) {
         reason = '\n上次输出无法解析，请重新生成符合上面结构的 JSON。'
+        if (options && error instanceof z.ZodError) {
+          reason += error.issues
+            .slice(0, 4)
+            .map((e) => '\n' + e.path.join('.') + '：' + e.message)
+            .join('')
+        }
       }
     }
     throw Error('Pi 返回的课程格式有误，请重试')

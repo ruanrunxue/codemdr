@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, FolderCode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Prose } from './Prose.tsx'
+import type { Destination } from './Library.tsx'
 import { Overview } from './Overview.tsx'
 import { Citation } from './Citation.tsx'
 import { Conversation, type Scope } from './Questions.tsx'
@@ -18,7 +19,11 @@ export default function Workspace({
   status,
   sourceRequest,
   configure,
+  initialPanel,
+  initialTurn,
 }: {
+  initialTurn?: Destination['turn']
+  initialPanel?: Panel
   configure: () => void
   sourceRequest?: Location
   repo: Repository
@@ -27,11 +32,11 @@ export default function Workspace({
   status: React.ReactNode
 }) {
   const overview = course.current === 'overview'
-  const [panel, setPanel] = useState<Panel | null>(null)
+  const [panel, setPanel] = useState<Panel | null>(initialPanel ?? null)
   const [location, setLocation] = useState<Location | null>(null)
-  const [requested, setRequested] = useState(false)
+  const [requested, setRequested] = useState(initialPanel === 'diagram')
   const [focus, setFocus] = useState<Focus>()
-  const [scope, setScope] = useState<Scope>(overview ? 'repo' : 'course')
+  const [scope, setScope] = useState<Scope>(initialTurn?.scope ?? (overview ? 'repo' : 'course'))
   const graph = useDiagram(
     repo.id,
     course.current,
@@ -104,6 +109,8 @@ export default function Workspace({
         scope={scope}
         focus={focus}
         setScope={setScope}
+        showPanel={changePanel}
+        initialTurn={initialTurn?.index}
         open={open}
       >
         <section className="lesson-block">

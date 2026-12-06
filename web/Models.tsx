@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Check, KeyRound, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -9,6 +9,13 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Input } from '@/components/ui/input'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -29,7 +36,11 @@ export function Models({
   changed,
   open,
   setOpen,
+  onSelection,
+  version,
 }: {
+  onSelection: (id: string | undefined) => void
+  version: number
   changed: () => void
   open: boolean
   setOpen: (value: boolean) => void
@@ -42,12 +53,13 @@ export function Models({
     [error, setError] = useState('')
   const refresh = () =>
     api<Choices>('models').then((data) => {
+      onSelection(data.selected?.id)
       setChoices(data)
       setSelected(JSON.stringify(data.selected ?? data.available[0]) || '')
     })
   useEffect(() => {
     refresh().catch((e) => setError(String(e)))
-  }, [open])
+  }, [open, version])
   useEffect(() => {
     if (!open || login?.status !== 'pending') return
     const timer = setInterval(
@@ -72,11 +84,11 @@ export function Models({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" className="model-picker" aria-label="教学模型" title="选择教学模型">
-          {choices?.selected?.id ?? 'codemdr'} <ChevronDown />
+        <Button className="account-action" aria-label="教学模型" title="选择教学模型">
+          {choices?.selected?.id ?? '登录'}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="account-dialog max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>教学模型</DialogTitle>
           <DialogDescription>通过 Pi 登录，模型配置可用于所有工作区。</DialogDescription>
@@ -105,7 +117,7 @@ export function Models({
             })
           }
         >
-          开始登录
+          <KeyRound /> 开始登录
         </Button>
         {login && (
           <div>
@@ -191,5 +203,71 @@ export function Models({
         {error && <p role="alert">{error}</p>}
       </DialogContent>
     </Dialog>
+  )
+}
+
+export function WorkbenchModelPicker({
+  model,
+  configure,
+  changed,
+}: {
+  model?: string
+  configure: () => void
+  changed: () => void
+}) {
+  const [choices, setChoices] = useState<Choices>()
+  const [error, setError] = useState('')
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    setError('')
+    api<Choices>('models')
+      .then((data) => {
+        if (active) setChoices(data)
+      })
+      .catch((e) => {
+        if (active) setError(String(e))
+      })
+    return () => {
+      active = false
+    }
+  }, [open])
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" aria-label="切换工作台模型">
+          {model ?? '教学模型'} <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" side="top" className="model-menu">
+        {choices?.available.map((m) => (
+          <DropdownMenuItem
+            key={JSON.stringify(m)}
+            onSelect={async (e) => {
+              e.preventDefault()
+              try {
+                await api('models/select', m)
+                changed()
+                setOpen(false)
+              } catch (err) {
+                setError(String(err))
+              }
+            }}
+          >
+            {m.provider} / {m.id}
+            {m.provider === choices.selected?.provider && m.id === choices.selected?.id && (
+              <Check />
+            )}
+          </DropdownMenuItem>
+        ))}
+        {!!choices?.available.length && <DropdownMenuSeparator />}
+        <DropdownMenuItem onSelect={configure}>
+          <Settings2 />
+          登录与模型设置
+        </DropdownMenuItem>
+        {error && <p role="alert">{error}</p>}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
